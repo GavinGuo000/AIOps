@@ -1,0 +1,45 @@
+# 依赖与构建产物
+node_modules/
+dist/
+build/
+target/
+*.jar
+!infrastructure/docker/**/*.jar
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# 环境与密钥（真实密钥只通过安全配置注入）
+.env
+.env.local
+.env.*.local
+*.pem
+*.key
+
+# 运行时数据
+mlruns/
+spark-warehouse/
+checkpoints/
+savepoints/
+data/
+logs/
+*.log
+infrastructure/storage/data/
+
+# IDE 与系统
+.idea/
+.vscode/
+*.iml
+.DS_Store
+Thumbs.db
+
+# 测试与覆盖率
+coverage/
+htmlcov/
+.coverage
+*.lcov

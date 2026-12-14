@@ -1,0 +1,46 @@
+# ============================================================
+# IDAP Spring Boot 外部配置模板 — dev（规范第十章）
+# 用法：挂载到容器 /opt/idap/config/application.yml 并设
+#   SPRING_PROFILES_ACTIVE=dev（compose.backend.yml 已预留该目录，
+#   SPRING_CONFIG_ADDITIONAL_LOCATION=optional:file:/opt/idap/config/）
+# 仅覆盖环境差异项；主配置与 ${ENV:default} 占位在 backend application.yml（契约 §4）
+# ============================================================
+spring:
+  datasource:
+    # 开发环境小池配置
+    hikari:
+      minimum-idle: 1
+      maximum-pool-size: 10
+      connection-timeout: 15000
+  data:
+    redis:
+      timeout: 5000ms
+
+# 开发环境放开 SQL 与调试日志
+logging:
+  level:
+    root: INFO
+    com.idap: DEBUG
+    org.springframework.web: INFO
+    org.apache.ibatis: DEBUG
+
+# 外部集成地址（容器网络服务名，契约 §3；未部署的服务由后端显式降级）
+idap:
+  integration:
+    ml-api-base-url: http://ml-api:8002
+    ai-api-base-url: http://ai-api:8001
+    model-serving-base-url: http://model-serving:8003
+    kafka-bootstrap-servers: kafka:9092
+    flink-rest-url: http://flink-jobmanager:8081
+    spark-master-rest-url: http://spark-master:6066
+    doris-fe-http-url: http://doris-fe:8030
+    mlflow-tracking-uri: http://mlflow:5000
+
+management:
+  endpoint:
+    health:
+      show-details: always
+
+springdoc:
+  swagger-ui:
+    enabled: true

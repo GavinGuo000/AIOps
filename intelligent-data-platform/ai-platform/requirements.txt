@@ -1,0 +1,10 @@
+# ai-platform 库依赖（版本按工程契约 §2 固定，禁止 latest）
+httpx==0.27.0
+sqlglot==23.0.0
+pypdf==4.1.0
+python-docx==1.1.0
+SQLAlchemy==2.0.29
+pgvector==0.2.5
+pymilvus==2.4.0
+langgraph==0.0.30
+pytest==8.1.1

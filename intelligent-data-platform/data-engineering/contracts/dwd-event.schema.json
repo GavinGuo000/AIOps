@@ -1,0 +1,54 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "idap://contracts/dwd-event.schema.json",
+  "title": "DWD 订单明细事件契约（Kafka dwd.order_detail）",
+  "description": "OdsToDwdJob 清洗后发布的 DWD 事件（com.idap.streaming.model.OrderEvent），与 Iceberg dwd.order_detail 列对齐。时间字段统一 ISO-8601 本地时间字符串（按 UTC 解释）；op=d 表示删除事件（Iceberg 物理删除，聚合侧过滤）。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["order_id", "product_id", "amount", "status", "create_time", "etl_time", "op"],
+  "properties": {
+    "order_id": {
+      "type": "integer",
+      "description": "订单ID（主键，equality delete 依据）"
+    },
+    "user_id": {
+      "type": ["string", "null"],
+      "description": "用户ID"
+    },
+    "product_id": {
+      "type": "integer",
+      "description": "商品ID"
+    },
+    "amount": {
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "description": "订单金额（清洗校验：必须大于0）"
+    },
+    "status": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 5,
+      "description": "订单状态：0待支付 1已支付 2已发货 3已完成 4已取消 5已退款"
+    },
+    "create_time": {
+      "type": "string",
+      "format": "date-time",
+      "description": "下单时间（ISO-8601，事件时间/Watermark 依据）"
+    },
+    "update_time": {
+      "type": ["string", "null"],
+      "format": "date-time",
+      "description": "更新时间（ISO-8601）"
+    },
+    "etl_time": {
+      "type": "string",
+      "format": "date-time",
+      "description": "ETL 处理时间（ISO-8601）"
+    },
+    "op": {
+      "type": "string",
+      "enum": ["c", "u", "d", "r"],
+      "description": "CDC 操作类型：c 新增 / u 更新 / d 删除 / r 快照读"
+    }
+  }
+}

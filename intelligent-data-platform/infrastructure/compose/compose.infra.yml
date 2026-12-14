@@ -1,0 +1,152 @@
+# ============================================================
+# compose.infra.yml — 基础设施层（契约 §12 / 规范 11.1）
+# 服务：PostgreSQL(pgvector) / Redis / MinIO(+mc 一次性建桶) / MySQL 业务源
+# 启动（仓库根目录执行）：make infra-up
+#   或 docker compose -p idap -f infrastructure/compose/compose.infra.yml up -d
+# 可独立启动，不依赖其他 compose 文件的服务
+# ============================================================
+
+networks:
+  default:
+    name: idap-net
+    external: true
+
+volumes:
+  postgres-data:
+  redis-data:
+  minio-data:
+  mysql-data:
+
+services:
+  # ---------- PostgreSQL 16（pgvector 镜像，单实例多库：idap/mlflow/iceberg_catalog） ----------
+  # 00_databases.sql 等初始化脚本按文件名顺序自动执行（仅首次空数据卷时）
+  postgres:
+    image: pgvector/pgvector:pg16
+    container_name: postgres
+    restart: unless-stopped
+    mem_limit: 1g
+    env_file: ../../.env
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-idap}
+      POSTGRES_USER: ${POSTGRES_USER:-idap}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-idap_dev_pwd}
+      # 初始化脚本以 UTF8 + 中国时区运行
+      TZ: Asia/Shanghai
+      POSTGRES_INITDB_ARGS: "--encoding=UTF8"
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ../../sql/postgres:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    networks: [default]
+
+  # ---------- Redis 7.2（密码认证 + AOF 持久化） ----------
+  redis:
+    image: redis:7.2.4
+    container_name: redis
+    restart: unless-stopped
+    mem_limit: 768m
+    env_file: ../../.env
+    # requirepass 从容器环境变量取（env_file 注入），shell 形式展开
+    command:
+      - sh
+      - -c
+      - exec redis-server --requirepass "$$REDIS_PASSWORD" --appendonly yes --maxmemory 512mb --maxmemory-policy allkeys-lru
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-redis_dev_pwd}
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -a \"$$REDIS_PASSWORD\" ping | grep -q PONG"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks: [default]
+
+  # ---------- MinIO（对象存储：warehouse / mlflow-artifacts / knowledge） ----------
+  minio:
+    image: minio/minio:RELEASE.2024-05-01T01-11-10Z
+    container_name: minio
+    restart: unless-stopped
+    mem_limit: 1g
+    env_file: ../../.env
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minioadmin}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-minioadmin_dev_pwd}
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    volumes:
+      - minio-data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "mc ready local"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
+    networks: [default]
+
+  # ---------- MinIO 建桶（一次性 init 容器，可重入：mc mb -p 幂等） ----------
+  minio-init:
+    image: minio/mc:RELEASE.2024-05-02T14-34-17Z
+    container_name: minio-init
+    restart: "no"
+    depends_on:
+      minio:
+        condition: service_healthy
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minioadmin}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-minioadmin_dev_pwd}
+      MINIO_BUCKET_WAREHOUSE: ${MINIO_BUCKET_WAREHOUSE:-warehouse}
+      MINIO_BUCKET_MLFLOW: ${MINIO_BUCKET_MLFLOW:-mlflow-artifacts}
+      MINIO_BUCKET_KNOWLEDGE: ${MINIO_BUCKET_KNOWLEDGE:-knowledge}
+    entrypoint:
+      - sh
+      - -c
+      - |
+        set -e
+        mc alias set local http://minio:9000 "$$MINIO_ROOT_USER" "$$MINIO_ROOT_PASSWORD"
+        mc mb -p "local/$$MINIO_BUCKET_WAREHOUSE" "local/$$MINIO_BUCKET_MLFLOW" "local/$$MINIO_BUCKET_KNOWLEDGE"
+        mc ls local
+        echo "[minio-init] 桶初始化完成"
+    networks: [default]
+
+  # ---------- MySQL 8.0（电商业务源 shop，sql/mysql 初始化 + CDC 账号） ----------
+  mysql:
+    image: mysql:8.0.36
+    container_name: mysql
+    restart: unless-stopped
+    mem_limit: 1g
+    env_file: ../../.env
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-mysql_dev_pwd}
+      TZ: Asia/Shanghai
+    command:
+      - --server-id=1
+      - --log-bin=mysql-bin
+      - --binlog-format=ROW
+      - --binlog-row-image=FULL
+      - --gtid-mode=ON
+      - --enforce-gtid-consistency=ON
+      - --default-time-zone=+08:00
+    ports:
+      - "3306:3306"
+    volumes:
+      - mysql-data:/var/lib/mysql
+      - ../../sql/mysql:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h127.0.0.1 -uroot -p\"$$MYSQL_ROOT_PASSWORD\" --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 40s
+    networks: [default]

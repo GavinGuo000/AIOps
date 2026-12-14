@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- platform-ml：ML 平台代理（ml-api / model-serving，Java 不直接读 ml_* 表） -->
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+    <parent>
+        <groupId>com.idap</groupId>
+        <artifactId>idap-backend</artifactId>
+        <version>1.0.0</version>
+    </parent>
+
+    <artifactId>platform-ml</artifactId>
+    <name>platform-ml</name>
+    <description>ML 代理：/ml/datasets|features|algorithms|training|evaluation|experiments|models|deployments → ml-api；/ml/inference → model-serving（透传认证头，超时熔断降级 50300）</description>
+
+    <dependencies>
+        <dependency>
+            <groupId>com.idap</groupId>
+            <artifactId>platform-common</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.idap</groupId>
+            <artifactId>platform-auth</artifactId>
+        </dependency>
+        <!-- 代理 ml-api(8002) / model-serving(8003) REST 调用 -->
+        <dependency>
+            <groupId>org.apache.httpcomponents</groupId>
+            <artifactId>httpclient</artifactId>
+        </dependency>
+    </dependencies>
+</project>

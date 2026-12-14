@@ -1,0 +1,126 @@
+# ============================================================
+# Prometheus v2.51.0 抓取配置（契约 §12：backend/ml-api/ai-api/
+# model-serving/exporters + Flink/Spark/Doris 原生指标端点）
+# 挂载：../monitoring/prometheus.yml → /etc/prometheus/prometheus.yml:ro
+# 目标均为 idap-net 容器网络服务名（契约 §3）
+# ============================================================
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+  external_labels:
+    stack: idap
+
+scrape_configs:
+  # ---------- 平台自身 ----------
+  - job_name: prometheus
+    static_configs:
+      - targets: ["localhost:9090"]
+
+  # Spring Boot Actuator（契约 §8：暴露 health,info,prometheus）
+  - job_name: backend
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets: ["backend:8080"]
+        labels:
+          service: backend
+
+  # FastAPI prometheus_client（idap_http_* / ai_api_* 指标）
+  - job_name: ml-api
+    static_configs:
+      - targets: ["ml-api:8002"]
+        labels:
+          service: ml-api
+
+  - job_name: ai-api
+    static_configs:
+      - targets: ["ai-api:8001"]
+        labels:
+          service: ai-api
+
+  - job_name: model-serving
+    static_configs:
+      - targets: ["model-serving:8003"]
+        labels:
+          service: model-serving
+
+  # ---------- Kafka（apache/kafka 镜像原生 JMX Prometheus 端点 9999） ----------
+  - job_name: kafka
+    static_configs:
+      - targets: ["kafka:9999"]
+        labels:
+          service: kafka
+
+  # ---------- Exporters（infra 层中间件） ----------
+  - job_name: postgres-exporter
+    static_configs:
+      - targets: ["postgres-exporter:9187"]
+        labels:
+          service: postgres
+
+  - job_name: redis-exporter
+    static_configs:
+      - targets: ["redis-exporter:9121"]
+        labels:
+          service: redis
+
+  - job_name: kafka-exporter
+    static_configs:
+      - targets: ["kafka-exporter:9308"]
+        labels:
+          service: kafka
+
+  # ---------- Flink（镜像内置 PrometheusReporter，端口 9249） ----------
+  - job_name: flink-jobmanager
+    static_configs:
+      - targets: ["flink-jobmanager:9249"]
+        labels:
+          service: flink-jobmanager
+
+  - job_name: flink-taskmanager
+    static_configs:
+      - targets: ["flink-taskmanager:9249"]
+        labels:
+          service: flink-taskmanager
+
+  # ---------- Spark Standalone（spark.ui.prometheus.enabled=true） ----------
+  - job_name: spark-master
+    metrics_path: /metrics/prometheus
+    static_configs:
+      - targets: ["spark-master:8080"]
+        labels:
+          service: spark-master
+
+  - job_name: spark-worker
+    metrics_path: /metrics/prometheus
+    static_configs:
+      - targets: ["spark-worker:8081"]
+        labels:
+          service: spark-worker
+
+  # ---------- Doris FE/BE 原生 Prometheus 端点 ----------
+  - job_name: doris-fe
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["doris-fe:8030"]
+        labels:
+          service: doris-fe
+
+  - job_name: doris-be
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["doris-be:8040"]
+        labels:
+          service: doris-be
+
+  # ---------- Loki / Grafana 自监控 ----------
+  - job_name: loki
+    static_configs:
+      - targets: ["loki:3100"]
+        labels:
+          service: loki
+
+  - job_name: grafana
+    static_configs:
+      - targets: ["grafana:3000"]
+        labels:
+          service: grafana

@@ -1,0 +1,95 @@
+{
+  "uid": "idap-system",
+  "title": "IDAP - 系统资源",
+  "tags": ["idap", "system"],
+  "timezone": "Asia/Shanghai",
+  "schemaVersion": 39,
+  "editable": true,
+  "graphTooltip": 1,
+  "refresh": "30s",
+  "time": { "from": "now-1h", "to": "now" },
+  "annotations": { "list": [] },
+  "templating": { "list": [] },
+  "panels": [
+    {
+      "id": 1, "type": "timeseries", "title": "后端 JVM / 系统 CPU",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        { "refId": "A", "expr": "100 * system_cpu_usage{job=\"backend\"}", "legendFormat": "系统 CPU %" },
+        { "refId": "B", "expr": "100 * process_cpu_usage{job=\"backend\"}", "legendFormat": "进程 CPU %" }
+      ],
+      "fieldConfig": { "defaults": { "unit": "percent", "max": 100, "min": 0 }, "overrides": [] }
+    },
+    {
+      "id": 2, "type": "timeseries", "title": "JVM 内存（堆/非堆）",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        { "refId": "A", "expr": "sum by (area) (jvm_memory_used_bytes{job=\"backend\"})", "legendFormat": "used {{area}}" },
+        { "refId": "B", "expr": "sum by (area) (jvm_memory_max_bytes{job=\"backend\",area!=\"-1\"})", "legendFormat": "max {{area}}" }
+      ],
+      "fieldConfig": { "defaults": { "unit": "bytes" }, "overrides": [] }
+    },
+    {
+      "id": 3, "type": "timeseries", "title": "后端 HTTP QPS / 错误率",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        { "refId": "A", "expr": "sum(rate(http_server_requests_seconds_count{job=\"backend\"}[5m]))", "legendFormat": "QPS" },
+        { "refId": "B", "expr": "sum(rate(http_server_requests_seconds_count{job=\"backend\",status=~\"5..\"}[5m]))", "legendFormat": "5xx/s" }
+      ],
+      "fieldConfig": { "defaults": { "unit": "reqps" }, "overrides": [] }
+    },
+    {
+      "id": 4, "type": "timeseries", "title": "后端 HTTP P95 延迟",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        { "refId": "A", "expr": "1000 * histogram_quantile(0.95, sum by (le, uri) (rate(http_server_requests_seconds_bucket{job=\"backend\"}[5m])))", "legendFormat": "P95 {{uri}}" }
+      ],
+      "fieldConfig": { "defaults": { "unit": "ms" }, "overrides": [] }
+    },
+    {
+      "id": 5, "type": "timeseries", "title": "PostgreSQL 连接与事务",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 16 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        { "refId": "A", "expr": "sum(pg_stat_activity_count{datname!~\"template.*\"})", "legendFormat": "活动连接" },
+        { "refId": "B", "expr": "rate(pg_stat_database_xact_commit{datname=\"idap\"}[5m])", "legendFormat": "commit/s" },
+        { "refId": "C", "expr": "rate(pg_stat_database_xact_rollback{datname=\"idap\"}[5m])", "legendFormat": "rollback/s" }
+      ],
+      "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] }
+    },
+    {
+      "id": 6, "type": "timeseries", "title": "PostgreSQL 库大小 / 缓存命中率",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 16 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        { "refId": "A", "expr": "pg_database_size_bytes{datname=\"idap\"}", "legendFormat": "idap 库大小" },
+        { "refId": "B", "expr": "100 * rate(pg_stat_database_blks_hit{datname=\"idap\"}[5m]) / (rate(pg_stat_database_blks_hit{datname=\"idap\"}[5m]) + rate(pg_stat_database_blks_read{datname=\"idap\"}[5m]))", "legendFormat": "缓存命中 %" }
+      ],
+      "fieldConfig": { "defaults": { "unit": "percent" }, "overrides": [] }
+    },
+    {
+      "id": 7, "type": "timeseries", "title": "Redis 内存 / 命令速率",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 24 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        { "refId": "A", "expr": "redis_memory_used_bytes", "legendFormat": "已用内存" },
+        { "refId": "B", "expr": "rate(redis_commands_processed_total[5m])", "legendFormat": "命令/s" }
+      ],
+      "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] }
+    },
+    {
+      "id": 8, "type": "timeseries", "title": "Redis 命中率 / 驱逐",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 24 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        { "refId": "A", "expr": "100 * rate(redis_keyspace_hits_total[5m]) / (rate(redis_keyspace_hits_total[5m]) + rate(redis_keyspace_misses_total[5m]))", "legendFormat": "命中 %" },
+        { "refId": "B", "expr": "rate(redis_evicted_keys_total[5m])", "legendFormat": "驱逐/s" }
+      ],
+      "fieldConfig": { "defaults": { "unit": "percent", "max": 100 }, "overrides": [] }
+    }
+  ]
+}

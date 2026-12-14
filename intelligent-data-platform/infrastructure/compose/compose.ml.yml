@@ -1,0 +1,108 @@
+# ============================================================
+# compose.ml.yml — MLOps 层（规范 11.3 / 契约 §10/§12）
+# 服务：mlflow（Tracking + Model Registry）/ ml-api / model-serving
+# 启动（仓库根目录执行）：make ml-up
+#   或 docker compose -p idap -f infrastructure/compose/compose.ml.yml up -d
+#
+# 构建上下文说明（已读各 Dockerfile 确认）：
+#   services/ml-api、services/model-serving 的 Dockerfile 需要同时拷贝
+#   ml-platform/ 与 services/<svc>/，构建上下文 = 仓库根（../..），
+#   以 dockerfile: 指定 Dockerfile 相对路径。
+#
+# 依赖降级（契约 §3）：postgres/minio 未就绪时 mlflow/ml-api 启动重试或
+#   报错但不退出；mlflow 的 backend store 由 00_databases.sql 创建 mlflow 库。
+# ============================================================
+
+networks:
+  default:
+    name: idap-net
+    external: true
+
+services:
+  # ---------- MLflow Tracking Server（PG 存元数据，MinIO 存产物） ----------
+  mlflow:
+    image: ghcr.io/mlflow/mlflow:v2.11.3
+    container_name: mlflow
+    restart: unless-stopped
+    mem_limit: 1g
+    env_file: ../../.env
+    environment:
+      # 覆盖 .env 中面向容器网络的取值（宿主机访问时自行替换为 localhost）
+      MLFLOW_BACKEND_STORE_URI: ${MLFLOW_BACKEND_STORE_URI:-postgresql://idap:idap_dev_pwd@postgres:5432/mlflow}
+      MLFLOW_S3_ENDPOINT_URL: ${MLFLOW_S3_ENDPOINT_URL:-http://minio:9000}
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-minioadmin}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-minioadmin_dev_pwd}
+      AWS_DEFAULT_REGION: ${AWS_REGION:-us-east-1}
+    # --serve-artifacts：产物经 MLflow 代理写 s3://mlflow-artifacts/（MinIO）
+    command:
+      - sh
+      - -c
+      - >-
+        exec mlflow server
+        --host 0.0.0.0 --port 5000
+        --backend-store-uri "$$MLFLOW_BACKEND_STORE_URI"
+        --artifacts-destination s3://mlflow-artifacts/
+        --serve-artifacts --gunicorn-opts "--timeout 120"
+    ports:
+      - "5000:5000"
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request,sys; r=urllib.request.urlopen('http://127.0.0.1:5000/health', timeout=3); sys.exit(0 if r.status==200 else 1)\""]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 40s
+    networks: [default]
+
+  # ---------- ml-api（数据集/特征/训练/评估/实验/模型/部署，FastAPI 8002） ----------
+  ml-api:
+    build:
+      context: ../..
+      dockerfile: services/ml-api/Dockerfile
+    image: idap/ml-api:1.0.0
+    container_name: ml-api
+    restart: unless-stopped
+    mem_limit: 1536m
+    env_file: ../../.env
+    environment:
+      APP_ENV: ${APP_ENV:-dev}
+      ML_API_PORT: "8002"
+    ports:
+      - "8002:8002"
+    volumes:
+      # 数据集上传/特征输出/模型缓存持久化（镜像内 mkdir 的 /app/data 路径）
+      - ml-api-data:/app/data
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request,sys; r=urllib.request.urlopen('http://127.0.0.1:8002/health', timeout=3); sys.exit(0 if r.status==200 else 1)\""]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    networks: [default]
+
+  # ---------- model-serving（在线推理 + 预测结果 Stream Load 回写 Doris，FastAPI 8003） ----------
+  model-serving:
+    build:
+      context: ../..
+      dockerfile: services/model-serving/Dockerfile
+    image: idap/model-serving:1.0.0
+    container_name: model-serving
+    restart: unless-stopped
+    mem_limit: 1536m
+    env_file: ../../.env
+    environment:
+      APP_ENV: ${APP_ENV:-dev}
+    ports:
+      - "8003:8003"
+    volumes:
+      - model-serving-data:/app/data
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request,sys; r=urllib.request.urlopen('http://127.0.0.1:8003/health', timeout=3); sys.exit(0 if r.status==200 else 1)\""]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    networks: [default]
+
+volumes:
+  ml-api-data:
+  model-serving-data:

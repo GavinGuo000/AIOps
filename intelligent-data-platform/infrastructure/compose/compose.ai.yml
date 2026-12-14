@@ -1,0 +1,148 @@
+# ============================================================
+# compose.ai.yml — LLMOps 层（规范 11.4 / 契约 §10/§12）
+# 服务：ai-api（默认启动）
+#       ollama（profile "ollama"，本地 LLM/Embedding，可选）
+#       milvus + milvus-etcd + milvus-minio（profile "milvus"，可选向量库）
+# 启动（仓库根目录执行）：
+#   make ai-up                                        仅 ai-api
+#   docker compose -p idap -f infrastructure/compose/compose.ai.yml --profile ollama up -d
+#   docker compose -p idap -f infrastructure/compose/compose.ai.yml --profile milvus --profile ollama up -d
+#
+# 向量存储（契约 §10）：默认 pgvector（复用 infra 层 postgres，无需本文件服务）；
+#   VECTOR_STORE=milvus 且启用 profile "milvus" 时走 milvus:19530。
+#   Milvus standalone 依赖 etcd + S3 兼容对象存储，本文件自带独立
+#   milvus-etcd/milvus-minio（不跨 compose 文件依赖 infra 的 minio）。
+# LLM 供应商（契约 §10）：LLM_PROVIDER=ollama|openai_compatible，
+#   无 GPU 不部署 vLLM（规范 11.4 可选项，本机不满足前置条件）。
+# ============================================================
+
+networks:
+  default:
+    name: idap-net
+    external: true
+
+volumes:
+  ai-api-uploads:
+  ollama-data:
+  milvus-etcd-data:
+  milvus-minio-data:
+
+services:
+  # ---------- ai-api（模型/Embedding/知识库/RAG/Agent/问数，FastAPI 8001） ----------
+  ai-api:
+    build:
+      context: ../..
+      dockerfile: services/ai-api/Dockerfile
+    image: idap/ai-api:1.0.0
+    container_name: ai-api
+    restart: unless-stopped
+    mem_limit: 1536m
+    env_file: ../../.env
+    environment:
+      APP_ENV: ${APP_ENV:-dev}
+    ports:
+      - "8001:8001"
+    volumes:
+      # 文档上传目录持久化（镜像内已 chown idap:idap，空卷挂载继承属主）
+      - ai-api-uploads:/tmp/idap-uploads
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request,sys; r=urllib.request.urlopen('http://127.0.0.1:8001/health', timeout=3); sys.exit(0 if r.status==200 else 1)\""]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    networks: [default]
+  # ---------- Ollama（可选本地 LLM；首次使用需拉模型：
+  #   docker exec ollama ollama pull qwen2.5:7b && docker exec ollama ollama pull nomic-embed-text） ----------
+  ollama:
+    image: ollama/ollama:0.1.32
+    container_name: ollama
+    profiles: ["ollama"]
+    restart: unless-stopped
+    mem_limit: 8g
+    ports:
+      - "11434:11434"
+    volumes:
+      - ollama-data:/root/.ollama
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:11434/api/tags >/dev/null || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    networks: [default]
+
+  # ---------- Milvus 依赖：etcd（元数据） ----------
+  milvus-etcd:
+    image: quay.io/coreos/etcd:v3.5.11
+    container_name: milvus-etcd
+    profiles: ["milvus"]
+    restart: unless-stopped
+    mem_limit: 512m
+    environment:
+      ETCD_AUTO_COMPACTION_MODE: revision
+      ETCD_AUTO_COMPACTION_RETENTION: "1000"
+      ETCD_QUOTA_BACKEND_BYTES: "4294967296"
+    command: >-
+      etcd -name etcd -advertise-client-urls http://milvus-etcd:2379
+      -listen-client-urls http://0.0.0.0:2379
+      --initial-advertise-peer-urls http://milvus-etcd:2380
+      --listen-peer-urls http://0.0.0.0:2380
+      --initial-cluster default=http://milvus-etcd:2380
+      --initial-cluster-state new --data-dir /etcd-data
+    volumes:
+      - milvus-etcd-data:/etcd-data
+    healthcheck:
+      test: ["CMD-SHELL", "etcdctl endpoint health --dial-timeout=3s >/dev/null 2>&1 || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+    networks: [default]
+
+  # ---------- Milvus 依赖：对象存储（standalone 必需，凭据为 Milvus 默认 minioadmin） ----------
+  milvus-minio:
+    image: minio/minio:RELEASE.2024-05-01T01-11-10Z
+    container_name: milvus-minio
+    profiles: ["milvus"]
+    restart: unless-stopped
+    mem_limit: 512m
+    environment:
+      MINIO_ROOT_USER: minioadmin
+      MINIO_ROOT_PASSWORD: minioadmin
+    command: server /var/lib/minio/data
+    volumes:
+      - milvus-minio-data:/var/lib/minio/data
+    healthcheck:
+      test: ["CMD-SHELL", "mc ready local"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
+    networks: [default]
+
+  # ---------- Milvus standalone（向量检索，gRPC 19530 / metrics 9091） ----------
+  milvus:
+    image: milvusdb/milvus:v2.4.0
+    container_name: milvus
+    profiles: ["milvus"]
+    restart: unless-stopped
+    mem_limit: 4g
+    command: ["milvus", "run", "standalone"]
+    environment:
+      ETCD_ENDPOINTS: milvus-etcd:2379
+      MINIO_ADDRESS: milvus-minio:9000
+    ports:
+      - "19530:19530"
+    depends_on:
+      milvus-etcd:
+        condition: service_healthy
+      milvus-minio:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:9091/healthz >/dev/null 2>&1 || exit 1"]
+      interval: 20s
+      timeout: 10s
+      retries: 10
+      start_period: 60s
+    networks: [default]

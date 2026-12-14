@@ -1,0 +1,46 @@
+# ============================================================
+# IDAP Spring Boot 外部配置模板 — test（规范第十章）
+# 用法：挂载到容器 /opt/idap/config/application.yml 并设 SPRING_PROFILES_ACTIVE=test
+# CI/集成测试环境：短超时、快速失败、日志 INFO
+# ============================================================
+spring:
+  datasource:
+    hikari:
+      minimum-idle: 2
+      maximum-pool-size: 10
+      connection-timeout: 5000
+      initialization-fail-timeout: -1   # 测试环境允许 DB 未就绪时延迟失败
+  data:
+    redis:
+      timeout: 3000ms
+
+logging:
+  level:
+    root: INFO
+    com.idap: INFO
+    org.springframework.test: DEBUG
+
+# 集成测试默认与 dev 相同的容器网络地址；外部依赖不可达时后端返回 50300 降级
+idap:
+  integration:
+    ml-api-base-url: http://ml-api:8002
+    ai-api-base-url: http://ai-api:8001
+    model-serving-base-url: http://model-serving:8003
+    kafka-bootstrap-servers: kafka:9092
+    flink-rest-url: http://flink-jobmanager:8081
+    spark-master-rest-url: http://spark-master:6066
+    doris-fe-http-url: http://doris-fe:8030
+    mlflow-tracking-uri: http://mlflow:5000
+  # 测试环境登录防爆破阈值放宽，避免并行用例互相锁定
+  auth:
+    login-max-fail-count: 100
+    login-lock-minutes: 1
+
+management:
+  endpoint:
+    health:
+      show-details: always
+
+springdoc:
+  swagger-ui:
+    enabled: true

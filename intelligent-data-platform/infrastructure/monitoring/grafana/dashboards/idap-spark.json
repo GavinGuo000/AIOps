@@ -1,0 +1,76 @@
+{
+  "uid": "idap-spark",
+  "title": "IDAP - Spark 作业",
+  "tags": ["idap", "spark"],
+  "timezone": "Asia/Shanghai",
+  "schemaVersion": 39,
+  "editable": true,
+  "graphTooltip": 1,
+  "refresh": "30s",
+  "time": { "from": "now-1h", "to": "now" },
+  "annotations": { "list": [] },
+  "templating": { "list": [] },
+  "panels": [
+    {
+      "id": 1, "type": "timeseries", "title": "Master：应用数 / 存活 Worker",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        { "refId": "A", "expr": "max(spark_master_apps)", "legendFormat": "apps" },
+        { "refId": "B", "expr": "max(spark_master_aliveWorkers)", "legendFormat": "aliveWorkers" },
+        { "refId": "C", "expr": "max(spark_master_waitingDrivers)", "legendFormat": "waitingDrivers" }
+      ],
+      "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] }
+    },
+    {
+      "id": 2, "type": "timeseries", "title": "Master 资源（内存 MB / 核）",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        { "refId": "A", "expr": "max(spark_master_totalMemory)", "legendFormat": "总内存" },
+        { "refId": "B", "expr": "max(spark_master_freeMemory)", "legendFormat": "空闲内存" },
+        { "refId": "C", "expr": "max(spark_master_totalCores)", "legendFormat": "总核数" },
+        { "refId": "D", "expr": "max(spark_master_freeCores)", "legendFormat": "空闲核数" }
+      ],
+      "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] }
+    },
+    {
+      "id": 3, "type": "timeseries", "title": "Worker 内存使用",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        { "refId": "A", "expr": "sum by (instance) (spark_worker_usedMemory)", "legendFormat": "used {{instance}}" },
+        { "refId": "B", "expr": "sum by (instance) (spark_worker_freeMemory)", "legendFormat": "free {{instance}}" }
+      ],
+      "fieldConfig": { "defaults": { "unit": "decmbytes" }, "overrides": [] }
+    },
+    {
+      "id": 4, "type": "timeseries", "title": "Worker 已用 / 空闲核数",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        { "refId": "A", "expr": "sum by (instance) (spark_worker_usedCores)", "legendFormat": "used {{instance}}" },
+        { "refId": "B", "expr": "sum by (instance) (spark_worker_freeCores)", "legendFormat": "free {{instance}}" }
+      ],
+      "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] }
+    },
+    {
+      "id": 5, "type": "timeseries", "title": "组件存活（1=存活）",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 16 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        { "refId": "A", "expr": "up{job=~\"spark-master|spark-worker\"}", "legendFormat": "{{job}}" }
+      ],
+      "fieldConfig": { "defaults": { "unit": "short", "max": 1, "min": 0 }, "overrides": [] }
+    },
+    {
+      "id": 6, "type": "timeseries", "title": "Spark 错误日志速率（Loki）",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 16 },
+      "datasource": { "type": "loki", "uid": "loki" },
+      "targets": [
+        { "refId": "A", "expr": "sum by (service) (rate({service=~\"spark-master|spark-worker\"} |~ \"(?i)(error|exception)\" [5m]))", "legendFormat": "{{service}}" }
+      ],
+      "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] }
+    }
+  ]
+}

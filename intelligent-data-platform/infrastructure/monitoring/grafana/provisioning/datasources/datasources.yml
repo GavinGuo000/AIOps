@@ -1,0 +1,24 @@
+# ============================================================
+# Grafana 10.4.1 数据源自动装载（契约 §12：Prometheus + Loki）
+# 挂载：../monitoring/grafana/provisioning → /etc/grafana/provisioning:ro
+# ============================================================
+apiVersion: 1
+
+datasources:
+  - name: Prometheus
+    uid: prometheus
+    type: prometheus
+    access: proxy
+    url: http://prometheus:9090
+    isDefault: true
+    jsonData:
+      timeInterval: 15s
+      httpMethod: POST
+
+  - name: Loki
+    uid: loki
+    type: loki
+    access: proxy
+    url: http://loki:3100
+    jsonData:
+      maxLines: 1000

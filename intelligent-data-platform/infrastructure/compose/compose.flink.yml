@@ -1,0 +1,168 @@
+# ============================================================
+# compose.flink.yml — Flink 实时计算层（契约 §12 / 规范 11.2）
+# 服务：flink-jobs-init（jar 分发）/ jobmanager / taskmanager / sql-gateway
+# 启动（仓库根目录执行）：make flink-up
+#   或 docker compose -p idap -f infrastructure/compose/compose.flink.yml up -d
+#
+# jar 分发链路（契约 §12）：
+#   data-engineering/streaming/flink-jobs/Dockerfile 构建 fat-jar 并烘焙进 init 镜像，
+#   init 容器把 jar 拷贝到命名卷 flink-jobs（挂载点 /opt/flink-jobs），
+#   jobmanager/taskmanager/backend 共享同一卷（project=idap 卷名一致）。
+#
+# 镜像说明：jobmanager/taskmanager/sql-gateway 使用 idap/flink:1.18.1-connectors
+#   （基于官方 flink:1.18.1，见 infrastructure/docker/flink/Dockerfile），
+#   在 lib 中追加契约 §2 固定版本的 SQL 连接器（kafka/mysql-cdc/jdbc/iceberg/pg），
+#   供 flink-sql-gateway 提交 data-engineering/ingestion/flink-cdc 的 CDC SQL；
+#   同时启用 Prometheus metrics reporter（9249）。
+#
+# checkpoint 配置：通过 FLINK_PROPERTIES 注入（官方镜像 entrypoint 追加进
+#   flink-conf.yaml，避免只读挂载覆盖镜像内 log4j 等配置文件）；
+#   infrastructure/configs/flink/flink-conf.yaml 为裸机/独立部署的同内容模板。
+# ============================================================
+
+networks:
+  default:
+    name: idap-net
+    external: true
+
+volumes:
+  flink-jobs:
+  flink-checkpoints:
+
+services:
+  # ---------- 作业 jar 分发（一次性 init 容器，构建上下文 = flink-jobs 模块目录） ----------
+  flink-jobs-init:
+    build:
+      context: ../../data-engineering/streaming/flink-jobs
+    image: idap/flink-jobs-init:1.0.0
+    container_name: flink-jobs-init
+    restart: "no"
+    mem_limit: 256m
+    volumes:
+      - flink-jobs:/opt/flink-jobs
+    networks: [default]
+
+  # ---------- JobManager（REST 8081，metrics 9249） ----------
+  flink-jobmanager:
+    build:
+      context: ../../infrastructure/docker/flink
+    image: idap/flink:1.18.1-connectors
+    container_name: flink-jobmanager
+    command: jobmanager
+    restart: unless-stopped
+    mem_limit: 2g
+    env_file: ../../.env
+    depends_on:
+      flink-jobs-init:
+        condition: service_completed_successfully
+    environment:
+      FLINK_PROPERTIES: |
+        jobmanager.rpc.address: flink-jobmanager
+        jobmanager.memory.process.size: 1600m
+        taskmanager.memory.process.size: 1728m
+        taskmanager.numberOfTaskSlots: 4
+        parallelism.default: 1
+        # checkpoint：60s 间隔 + 精确一次语义（契约 §12 / configs/flink/flink-conf.yaml 同步）
+        execution.checkpointing.interval: 60000
+        execution.checkpointing.mode: EXACTLY_ONCE
+        execution.checkpointing.min-pause: 30000
+        execution.checkpointing.timeout: 300000
+        execution.checkpointing.externalized-checkpoint-retention: RETAIN_ON_CANCELLATION
+        state.backend: rocksdb
+        state.checkpoints.dir: file:///opt/flink/checkpoints
+        state.savepoints.dir: file:///opt/flink/savepoints
+        restart-strategy: fixed-delay
+        restart-strategy.fixed-delay.attempts: 3
+        restart-strategy.fixed-delay.delay: 30s
+        web.submit.enable: "true"
+        metrics.reporter.prom.factory.class: org.apache.flink.metrics.prometheus.PrometheusReporterFactory
+        metrics.reporter.prom.port: 9249
+    ports:
+      - "8081:8081"
+      - "6123:6123"
+      - "9249:9249"
+    volumes:
+      - flink-jobs:/opt/flink-jobs:ro
+      - flink-checkpoints:/opt/flink/checkpoints
+      - ../../data-engineering/ingestion:/opt/idap/ingestion:ro
+      - ../../sql/iceberg:/opt/idap/sql-iceberg:ro
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c '</dev/tcp/localhost/8081' || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 40s
+    networks: [default]
+
+  # ---------- TaskManager × 1（4 slot） ----------
+  flink-taskmanager:
+    image: idap/flink:1.18.1-connectors
+    container_name: flink-taskmanager
+    command: taskmanager
+    restart: unless-stopped
+    mem_limit: 2g
+    env_file: ../../.env
+    depends_on:
+      flink-jobmanager:
+        condition: service_healthy
+    environment:
+      FLINK_PROPERTIES: |
+        jobmanager.rpc.address: flink-jobmanager
+        taskmanager.memory.process.size: 1728m
+        taskmanager.numberOfTaskSlots: 4
+        execution.checkpointing.interval: 60000
+        execution.checkpointing.mode: EXACTLY_ONCE
+        state.backend: rocksdb
+        state.checkpoints.dir: file:///opt/flink/checkpoints
+        metrics.reporter.prom.factory.class: org.apache.flink.metrics.prometheus.PrometheusReporterFactory
+        metrics.reporter.prom.port: 9249
+        metrics.reporter.prom.scope-includes: job_name,taskmanager_id,operator_name
+    ports:
+      - "9250:9249"
+    volumes:
+      - flink-jobs:/opt/flink-jobs:ro
+      - flink-checkpoints:/opt/flink/checkpoints
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c '</dev/tcp/localhost/6122' || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 40s
+    networks: [default]
+
+  # ---------- SQL Gateway（REST 8083，供 ingestion 提交 CDC SQL / 湖仓 DDL） ----------
+  # 提交方式：curl -X POST http://flink-sql-gateway:8083/v1/sessions → 语句执行；
+  # 或在容器内直接 ./bin/sql-client.sh -f /opt/idap/ingestion/flink-cdc/01_mysql_cdc_to_kafka.sql
+  flink-sql-gateway:
+    image: idap/flink:1.18.1-connectors
+    container_name: flink-sql-gateway
+    command:
+      - bash
+      - -c
+      - >-
+        bin/sql-gateway.sh start
+        -Drest.address=0.0.0.0
+        -Drest.port=8083
+        -Djobmanager.rpc.address=flink-jobmanager
+        -Dexecution.checkpointing.interval=60000
+        -Dstate.checkpoints.dir=file:///opt/flink/checkpoints
+        && tail -F /opt/flink/log/*gateway*.log 2>/dev/null || tail -f /dev/null
+    restart: unless-stopped
+    mem_limit: 1536m
+    env_file: ../../.env
+    depends_on:
+      flink-jobmanager:
+        condition: service_healthy
+    volumes:
+      - flink-jobs:/opt/flink-jobs:ro
+      - ../../data-engineering/ingestion:/opt/idap/ingestion:ro
+      - ../../sql/iceberg:/opt/idap/sql-iceberg:ro
+    ports:
+      - "8083:8083"
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c '</dev/tcp/localhost/8083' || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 40s
+    networks: [default]

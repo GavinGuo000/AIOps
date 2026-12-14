@@ -1,0 +1,21 @@
+# model-serving 依赖（版本严格遵循 engineering-contracts.md §2）
+# 注：joblib/pyarrow 为 scikit-learn/pandas 生态必需传递依赖，契约矩阵未单列，
+#     固定为与 scikit-learn 1.4.1.post1 / pandas 2.2.1 兼容的版本（偏差已注明）。
+fastapi==0.110.0
+uvicorn==0.29.0
+pydantic==2.6.4
+SQLAlchemy==2.0.29
+psycopg2-binary==2.9.9
+httpx==0.27.0
+prometheus-client==0.20.0
+pandas==2.2.1
+numpy==1.26.4
+scikit-learn==1.4.1.post1
+xgboost==2.0.3
+# CPU 版 torch：镜像构建时先从 https://download.pytorch.org/whl/cpu 安装
+torch==2.2.1
+mlflow==2.11.3
+boto3==1.34.69
+joblib==1.3.2
+pyarrow==15.0.2
+pytest==8.1.1

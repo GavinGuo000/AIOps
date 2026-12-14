@@ -1,0 +1,53 @@
+# ============================================================
+# IDAP Flink 1.18.1 配置模板（裸机/独立部署用；契约 §2 版本固定）
+# Docker Compose 部署时等效参数通过 FLINK_PROPERTIES 注入
+# （官方镜像 entrypoint 追加进容器内 flink-conf.yaml，见 compose.flink.yml），
+# 本文件与 FLINK_PROPERTIES 内容保持一致，checkpoint 间隔 60s。
+# ============================================================
+
+# ---------- 集群角色与地址 ----------
+jobmanager.rpc.address: flink-jobmanager
+jobmanager.rpc.port: 6123
+jobmanager.memory.process.size: 1600m
+taskmanager.memory.process.size: 1728m
+taskmanager.numberOfTaskSlots: 4
+parallelism.default: 1
+
+# ---------- Checkpoint（契约 §12：60s 间隔，精确一次语义） ----------
+execution.checkpointing.interval: 60000
+execution.checkpointing.mode: EXACTLY_ONCE
+execution.checkpointing.min-pause: 30000
+execution.checkpointing.timeout: 300000
+execution.checkpointing.max-concurrent-checkpoints: 1
+execution.checkpointing.externalized-checkpoint-retention: RETAIN_ON_CANCELLATION
+execution.checkpointing.tolerable-failed-checkpoints: 3
+
+# ---------- 状态后端与存储 ----------
+state.backend: rocksdb
+state.backend.incremental: true
+state.checkpoints.dir: file:///opt/flink/checkpoints
+state.savepoints.dir: file:///opt/flink/savepoints
+state.checkpoint-storage: filesystem
+
+# ---------- 故障恢复 ----------
+restart-strategy: fixed-delay
+restart-strategy.fixed-delay.attempts: 3
+restart-strategy.fixed-delay.delay: 30s
+
+# ---------- Web / REST ----------
+rest.address: 0.0.0.0
+rest.bind-address: 0.0.0.0
+rest.port: 8081
+web.submit.enable: true
+
+# ---------- Prometheus Metrics Reporter（compose 镜像已含 reporter jar） ----------
+metrics.reporter.prom.factory.class: org.apache.flink.metrics.prometheus.PrometheusReporterFactory
+metrics.reporter.prom.port: 9249
+
+# ---------- 时间语义 ----------
+time.characteristic: EventTime
+table.exec.source.idle-timeout: 30000
+
+# ---------- 类加载（连接器 jar 在 lib/ 时建议 parent-first） ----------
+classloader.resolve-order: child-first
+classloader.parent-first-patterns.additional: org.apache.kafka;org.apache.iceberg

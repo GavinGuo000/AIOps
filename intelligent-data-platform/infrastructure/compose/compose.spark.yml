@@ -1,0 +1,107 @@
+# ============================================================
+# compose.spark.yml — Spark 离线计算层（契约 §12 / 规范 11.2）
+# 服务：spark-jobs-init（jar+SQL 模板分发）/ master / worker
+# 启动（仓库根目录执行）：make spark-up
+#   或 docker compose -p idap -f infrastructure/compose/compose.spark.yml up -d
+#
+# jar 分发链路（契约 §12）：
+#   data-engineering/batch/spark/Dockerfile 构建 fat-jar（含 SQL 模板）并烘焙进 init 镜像，
+#   init 容器拷贝到命名卷 spark-jobs（挂载点 /opt/spark-jobs），
+#   master/worker/backend 共享同一卷（cluster 模式要求 jar 各节点路径可见）。
+#
+# 镜像说明：idap/spark:3.5.1-idap 基于 bitnami/spark:3.5.1
+#   （见 infrastructure/docker/spark/Dockerfile），追加 hadoop-aws + aws-java-sdk-bundle
+#   （Spark 作业写 s3a://warehouse/... 特征 Parquet 必需，契约矩阵未列，README 已注明偏差）。
+#
+# 端口（契约 §3）：master 7077(提交)/6066(REST)/8080(UI→宿主机 8082)；
+#   worker UI 8081 仅容器内暴露（Prometheus 抓取 /metrics/prometheus）。
+# Spark Standalone REST 与 Prometheus servlet 由 spark-defaults.conf 开启：
+#   spark.master.rest.enabled=true / spark.ui.prometheus.enabled=true
+# ============================================================
+
+networks:
+  default:
+    name: idap-net
+    external: true
+
+volumes:
+  spark-jobs:
+
+services:
+  # ---------- 作业 jar + SQL 模板分发（一次性 init 容器，构建上下文 = batch/spark 模块目录） ----------
+  spark-jobs-init:
+    build:
+      context: ../../data-engineering/batch/spark
+    image: idap/spark-jobs-init:1.0.0
+    container_name: spark-jobs-init
+    restart: "no"
+    mem_limit: 256m
+    volumes:
+      - spark-jobs:/opt/spark-jobs
+    networks: [default]
+
+  # ---------- Spark Master（Standalone） ----------
+  spark-master:
+    build:
+      context: ../../infrastructure/docker/spark
+    image: idap/spark:3.5.1-idap
+    container_name: spark-master
+    restart: unless-stopped
+    mem_limit: 2g
+    env_file: ../../.env
+    depends_on:
+      spark-jobs-init:
+        condition: service_completed_successfully
+    environment:
+      SPARK_MODE: master
+      SPARK_MASTER_PORT: "7077"
+      SPARK_MASTER_WEBUI_PORT: "8080"
+      # REST 提交服务（后端 batch 模块经 http://spark-master:6066/v1/submissions/* 管理作业）
+      SPARK_MASTER_REST_ENABLED: "true"
+      SPARK_MASTER_REST_PORT: "6066"
+      # 追加 conf 目录内文件（bitnami 镜像以 SPARK_OPTS 传额外 JVM/配置说明，此处用于版本标记）
+      SPARK_OPTS: "--conf spark.app.name=idap-master"
+      TZ: Asia/Shanghai
+    ports:
+      - "7077:7077"
+      - "6066:6066"
+      - "8082:8080"
+    volumes:
+      - spark-jobs:/opt/spark-jobs
+      # Iceberg JdbcCatalog + MinIO S3A/S3FileIO + REST/Prometheus 开关（契约 §2 版本固定）
+      - ../../infrastructure/configs/spark/spark-defaults.conf:/opt/bitnami/spark/conf/spark-defaults.conf:ro
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://127.0.0.1:8080/ >/dev/null 2>&1 || wget -qO- http://127.0.0.1:8080/ >/dev/null 2>&1 || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    networks: [default]
+
+  # ---------- Spark Worker ----------
+  spark-worker:
+    image: idap/spark:3.5.1-idap
+    container_name: spark-worker
+    restart: unless-stopped
+    mem_limit: 3g
+    env_file: ../../.env
+    depends_on:
+      spark-master:
+        condition: service_healthy
+    environment:
+      SPARK_MODE: worker
+      SPARK_MASTER_URL: spark://spark-master:7077
+      SPARK_WORKER_MEMORY: 2g
+      SPARK_WORKER_CORES: "2"
+      SPARK_WORKER_WEBUI_PORT: "8081"
+      TZ: Asia/Shanghai
+    volumes:
+      - spark-jobs:/opt/spark-jobs
+      - ../../infrastructure/configs/spark/spark-defaults.conf:/opt/bitnami/spark/conf/spark-defaults.conf:ro
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://127.0.0.1:8081/ >/dev/null 2>&1 || wget -qO- http://127.0.0.1:8081/ >/dev/null 2>&1 || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    networks: [default]

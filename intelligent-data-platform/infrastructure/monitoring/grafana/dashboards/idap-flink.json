@@ -1,0 +1,73 @@
+{
+  "uid": "idap-flink",
+  "title": "IDAP - Flink 作业",
+  "tags": ["idap", "flink"],
+  "timezone": "Asia/Shanghai",
+  "schemaVersion": 39,
+  "editable": true,
+  "graphTooltip": 1,
+  "refresh": "30s",
+  "time": { "from": "now-1h", "to": "now" },
+  "annotations": { "list": [] },
+  "templating": { "list": [] },
+  "panels": [
+    {
+      "id": 1, "type": "timeseries", "title": "作业运行数 / 重启次数",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        { "refId": "A", "expr": "flink_jobmanager_job_numRunningJobs", "legendFormat": "运行中 {{job_name}}" },
+        { "refId": "B", "expr": "flink_jobmanager_job_numRestarts", "legendFormat": "重启 {{job_name}}" }
+      ],
+      "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] }
+    },
+    {
+      "id": 2, "type": "timeseries", "title": "作业 Uptime",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        { "refId": "A", "expr": "flink_jobmanager_job_uptime", "legendFormat": "{{job_name}}" }
+      ],
+      "fieldConfig": { "defaults": { "unit": "ms" }, "overrides": [] }
+    },
+    {
+      "id": 3, "type": "timeseries", "title": "Checkpoint 耗时 / 失败增量",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        { "refId": "A", "expr": "flink_jobmanager_job_lastCheckpointDuration", "legendFormat": "耗时 {{job_name}}" },
+        { "refId": "B", "expr": "increase(flink_jobmanager_job_numberOfFailedCheckpoints[10m])", "legendFormat": "失败增量 {{job_name}}" }
+      ],
+      "fieldConfig": { "defaults": { "unit": "ms" }, "overrides": [] }
+    },
+    {
+      "id": 4, "type": "timeseries", "title": "算子吞吐（records in/out per s）",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        { "refId": "A", "expr": "sum by (job_name, operator_name) (flink_taskmanager_job_task_operator_numRecordsInPerSecond)", "legendFormat": "in {{job_name}}/{{operator_name}}" },
+        { "refId": "B", "expr": "sum by (job_name, operator_name) (flink_taskmanager_job_task_operator_numRecordsOutPerSecond)", "legendFormat": "out {{job_name}}/{{operator_name}}" }
+      ],
+      "fieldConfig": { "defaults": { "unit": "ops" }, "overrides": [] }
+    },
+    {
+      "id": 5, "type": "timeseries", "title": "Task 忙碌度 / 反压",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 16 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        { "refId": "A", "expr": "sum by (job_name, task_name) (flink_taskmanager_job_task_busyTimeMsPerSecond) / 10", "legendFormat": "busy % {{job_name}}/{{task_name}}" },
+        { "refId": "B", "expr": "sum by (job_name, task_name) (flink_taskmanager_job_task_backPressuredTimeMsPerSecond) / 10", "legendFormat": "反压 % {{job_name}}/{{task_name}}" }
+      ],
+      "fieldConfig": { "defaults": { "unit": "percent", "max": 100 }, "overrides": [] }
+    },
+    {
+      "id": 6, "type": "timeseries", "title": "事件时间延迟（Watermark Lag）",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 16 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        { "refId": "A", "expr": "max by (job_name, operator_name) (flink_taskmanager_job_task_operator_currentEmitEventTimeLag)", "legendFormat": "emit lag {{job_name}}/{{operator_name}}" }
+      ],
+      "fieldConfig": { "defaults": { "unit": "ms" }, "overrides": [] }
+    }
+  ]
+}

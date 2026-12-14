@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- platform-ai：AI 平台代理（ai-api，Java 不直接读 ai_* 表） -->
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+    <parent>
+        <groupId>com.idap</groupId>
+        <artifactId>idap-backend</artifactId>
+        <version>1.0.0</version>
+    </parent>
+
+    <artifactId>platform-ai</artifactId>
+    <name>platform-ai</name>
+    <description>AI 代理：/ai/models|embedding|knowledge-bases|documents|rag|agents|ask-data|chat|prompts|logs → ai-api(8001)（透传认证头，超时熔断降级 50300）</description>
+
+    <dependencies>
+        <dependency>
+            <groupId>com.idap</groupId>
+            <artifactId>platform-common</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.idap</groupId>
+            <artifactId>platform-auth</artifactId>
+        </dependency>
+        <!-- 代理 ai-api REST 调用（含 SSE/长耗时 RAG 请求） -->
+        <dependency>
+            <groupId>org.apache.httpcomponents</groupId>
+            <artifactId>httpclient</artifactId>
+        </dependency>
+    </dependencies>
+</project>

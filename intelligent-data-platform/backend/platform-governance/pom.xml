@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- platform-governance：数据质量、元数据、血缘 -->
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+    <parent>
+        <groupId>com.idap</groupId>
+        <artifactId>idap-backend</artifactId>
+        <version>1.0.0</version>
+    </parent>
+
+    <artifactId>platform-governance</artifactId>
+    <name>platform-governance</name>
+    <description>数据治理：质量规则 CRUD/执行、质量结果、元数据查询、血缘查询（de_quality_*/de_metadata/de_lineage）</description>
+
+    <dependencies>
+        <dependency>
+            <groupId>com.idap</groupId>
+            <artifactId>platform-common</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.idap</groupId>
+            <artifactId>platform-auth</artifactId>
+        </dependency>
+        <!-- Iceberg 表质量抽样复用 lakehouse 扫描器（模块内自包含 Doris JDBC 检查执行） -->
+        <dependency>
+            <groupId>com.idap</groupId>
+            <artifactId>platform-lakehouse</artifactId>
+        </dependency>
+        <!-- 质量规则对 Doris 目标表执行检查 SQL（MySQL 协议） -->
+        <dependency>
+            <groupId>com.mysql</groupId>
+            <artifactId>mysql-connector-j</artifactId>
+        </dependency>
+        <!-- 质量检查/元数据采集的 HTTP 集成（Flink/Doris FE 等） -->
+        <dependency>
+            <groupId>org.apache.httpcomponents</groupId>
+            <artifactId>httpclient</artifactId>
+        </dependency>
+        <!-- 实时质量检查结果抽样（Kafka 脏数据 topic） -->
+        <dependency>
+            <groupId>org.apache.kafka</groupId>
+            <artifactId>kafka-clients</artifactId>
+        </dependency>
+    </dependencies>
+</project>

@@ -1,0 +1,164 @@
+# ============================================================
+# compose.monitoring.yml — 监控层（规范 11.6/12 / 契约 §12）
+# 服务：Prometheus / Grafana / Loki / Promtail / 三个 Exporter
+# 启动（仓库根目录执行）：make monitoring-up
+#   或 docker compose -p idap -f infrastructure/compose/compose.monitoring.yml up -d
+#
+# 抓取目标（契约 §12）：backend(/actuator/prometheus)、ml-api、ai-api、
+#   model-serving(/metrics)、Flink(9249 reporter)、Spark(/metrics/prometheus)、
+#   Doris FE/BE(/metrics)、postgres/redis/kafka exporter。
+# 配置全部位于 infrastructure/monitoring/（prometheus.yml、loki-config.yaml、
+#   promtail-config.yaml、grafana/provisioning + 8 个 dashboard JSON）。
+#
+# 注意：Promtail 的 docker 服务发现依赖宿主机 Docker socket 与容器日志目录，
+#   Linux（Ubuntu VM）直接挂载可用；macOS Docker Desktop 通常同样可用
+#   （/var/run/docker.sock 由 VM 转发），若采集失败见 docs/deployment 常见问题。
+# ============================================================
+
+networks:
+  default:
+    name: idap-net
+    external: true
+
+volumes:
+  prometheus-data:
+  grafana-data:
+  loki-data:
+
+services:
+  # ---------- Prometheus（指标存储与查询，宿主机 9090） ----------
+  prometheus:
+    image: prom/prometheus:v2.51.0
+    container_name: prometheus
+    restart: unless-stopped
+    mem_limit: 1g
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=15d
+      - --web.enable-lifecycle
+    ports:
+      - "9090:9090"
+    volumes:
+      - ../monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:9090/-/healthy >/dev/null 2>&1 || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    networks: [default]
+
+  # ---------- Grafana（8 个预置 Dashboard，宿主机 3001） ----------
+  grafana:
+    image: grafana/grafana:10.4.1
+    container_name: grafana
+    restart: unless-stopped
+    mem_limit: 512m
+    env_file: ../../.env
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-grafana_dev_pwd}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_INSTALL_PLUGINS: ""
+    ports:
+      - "3001:3000"
+    volumes:
+      - grafana-data:/var/lib/grafana
+      # 数据源 + Dashboard provider 自动装载（契约 §12）
+      - ../monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ../monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    depends_on:
+      - prometheus
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3000/api/health | grep -q Grafana || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    networks: [default]
+
+  # ---------- Loki（日志聚合） ----------
+  loki:
+    image: grafana/loki:2.9.6
+    container_name: loki
+    restart: unless-stopped
+    mem_limit: 1g
+    command: -config.file=/etc/loki/config.yml
+    ports:
+      - "3100:3100"
+    volumes:
+      - ../monitoring/loki-config.yaml:/etc/loki/config.yml:ro
+      - loki-data:/loki
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3100/ready | grep -q ready || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    networks: [default]
+
+  # ---------- Promtail（docker 服务发现收集容器日志 → Loki） ----------
+  promtail:
+    image: grafana/promtail:2.9.6
+    container_name: promtail
+    restart: unless-stopped
+    mem_limit: 256m
+    command: -config.file=/etc/promtail/config.yml
+    volumes:
+      - ../monitoring/promtail-config.yaml:/etc/promtail/config.yml:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - /var/lib/docker/containers:/var/lib/docker/containers:ro
+      - /var/log:/var/log:ro
+    depends_on:
+      - loki
+    networks: [default]
+
+  # ---------- PostgreSQL Exporter ----------
+  postgres-exporter:
+    image: quay.io/prometheuscommunity/postgres-exporter:v0.15.0
+    container_name: postgres-exporter
+    restart: unless-stopped
+    mem_limit: 128m
+    env_file: ../../.env
+    environment:
+      DATA_SOURCE_NAME: "postgresql://${POSTGRES_USER:-idap}:${POSTGRES_PASSWORD:-idap_dev_pwd}@postgres:5432/idap?sslmode=disable"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:9187/metrics >/dev/null 2>&1 || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    networks: [default]
+
+  # ---------- Redis Exporter ----------
+  redis-exporter:
+    image: oliver006/redis_exporter:v1.58.0
+    container_name: redis-exporter
+    restart: unless-stopped
+    mem_limit: 128m
+    env_file: ../../.env
+    environment:
+      REDIS_ADDR: "redis://redis:6379"
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-redis_dev_pwd}
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:9121/metrics >/dev/null 2>&1 || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    networks: [default]
+
+  # ---------- Kafka Exporter（消费组 Lag / 分区 Offset） ----------
+  kafka-exporter:
+    image: danielqsj/kafka-exporter:v1.7.0
+    container_name: kafka-exporter
+    restart: unless-stopped
+    mem_limit: 256m
+    command:
+      - --kafka.server=kafka:9092
+      - --web.listen-address=:9308
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:9308/metrics >/dev/null 2>&1 || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    networks: [default]

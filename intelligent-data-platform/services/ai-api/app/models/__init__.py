@@ -1,0 +1,1 @@
+"""ORM 模型包：ai 域 11 张表（sql/postgres/04_ai.sql）。"""

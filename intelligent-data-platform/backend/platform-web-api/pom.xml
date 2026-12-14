@@ -1,0 +1,105 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- platform-web-api：唯一启动模块，聚合全部模块（com.idap.web.IdapApplication） -->
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+    <parent>
+        <groupId>com.idap</groupId>
+        <artifactId>idap-backend</artifactId>
+        <version>1.0.0</version>
+    </parent>
+
+    <artifactId>platform-web-api</artifactId>
+    <name>platform-web-api</name>
+    <description>统一 REST API 启动模块：聚合全部业务模块、Dashboard 聚合、actuator 健康检查、springdoc 文档</description>
+
+    <dependencies>
+        <dependency>
+            <groupId>com.idap</groupId>
+            <artifactId>platform-common</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.idap</groupId>
+            <artifactId>platform-auth</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.idap</groupId>
+            <artifactId>platform-system</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.idap</groupId>
+            <artifactId>platform-datasource</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.idap</groupId>
+            <artifactId>platform-ingestion</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.idap</groupId>
+            <artifactId>platform-streaming</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.idap</groupId>
+            <artifactId>platform-lakehouse</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.idap</groupId>
+            <artifactId>platform-batch</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.idap</groupId>
+            <artifactId>platform-serving</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.idap</groupId>
+            <artifactId>platform-governance</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.idap</groupId>
+            <artifactId>platform-scheduler</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.idap</groupId>
+            <artifactId>platform-ml</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.idap</groupId>
+            <artifactId>platform-ai</artifactId>
+        </dependency>
+        <!-- 健康检查与 Prometheus 指标 -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-actuator</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>io.micrometer</groupId>
+            <artifactId>micrometer-registry-prometheus</artifactId>
+        </dependency>
+        <!-- OpenAPI / Swagger UI -->
+        <dependency>
+            <groupId>org.springdoc</groupId>
+            <artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <finalName>idap-backend</finalName>
+        <plugins>
+            <plugin>
+                <groupId>org.springframework.boot</groupId>
+                <artifactId>spring-boot-maven-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <goals>
+                            <goal>repackage</goal>
+                        </goals>
+                    </execution>
+                </executions>
+                <configuration>
+                    <mainClass>com.idap.web.IdapApplication</mainClass>
+                </configuration>
+            </plugin>
+        </plugins>
+    </build>
+</project>

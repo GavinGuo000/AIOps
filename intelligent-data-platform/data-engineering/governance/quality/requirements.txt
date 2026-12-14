@@ -1,0 +1,5 @@
+# 数据质量检查脚本依赖（Python 3.11，契约 §2）
+# 安装（运行环境容器内，开发机禁止安装）：pip install -r requirements.txt
+psycopg2-binary==2.9.9
+# 偏差说明：PyYAML 不在契约版本矩阵中，rules.yaml 解析必需，固定 6.0.1
+PyYAML==6.0.1

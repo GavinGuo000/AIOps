@@ -1,0 +1,93 @@
+{
+  "uid": "idap-data-engineering",
+  "title": "IDAP - 数据工程总览",
+  "tags": ["idap", "data-engineering"],
+  "timezone": "Asia/Shanghai",
+  "schemaVersion": 39,
+  "editable": true,
+  "graphTooltip": 1,
+  "refresh": "30s",
+  "time": { "from": "now-1h", "to": "now" },
+  "annotations": { "list": [] },
+  "templating": { "list": [] },
+  "panels": [
+    {
+      "id": 1, "type": "stat", "title": "Kafka 消费组总 Lag",
+      "gridPos": { "h": 6, "w": 6, "x": 0, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        { "refId": "A", "expr": "sum(kafka_consumergroup_lag)", "legendFormat": "总 Lag" }
+      ],
+      "fieldConfig": { "defaults": { "unit": "short", "thresholds": { "mode": "absolute", "steps": [ { "color": "green", "value": null }, { "color": "yellow", "value": 1000 }, { "color": "red", "value": 10000 } ] } }, "overrides": [] }
+    },
+    {
+      "id": 2, "type": "stat", "title": "Flink 运行作业数",
+      "gridPos": { "h": 6, "w": 6, "x": 6, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        { "refId": "A", "expr": "max(flink_jobmanager_job_numRunningJobs)", "legendFormat": "运行中" }
+      ],
+      "fieldConfig": { "defaults": { "unit": "short", "thresholds": { "mode": "absolute", "steps": [ { "color": "red", "value": null }, { "color": "green", "value": 1 } ] } }, "overrides": [] }
+    },
+    {
+      "id": 3, "type": "stat", "title": "Spark 应用数 / Worker",
+      "gridPos": { "h": 6, "w": 6, "x": 12, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        { "refId": "A", "expr": "max(spark_master_apps)", "legendFormat": "apps" },
+        { "refId": "B", "expr": "max(spark_master_aliveWorkers)", "legendFormat": "alive workers" }
+      ],
+      "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] }
+    },
+    {
+      "id": 4, "type": "stat", "title": "Doris QPS",
+      "gridPos": { "h": 6, "w": 6, "x": 18, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        { "refId": "A", "expr": "sum(doris_fe_qps)", "legendFormat": "QPS" }
+      ],
+      "fieldConfig": { "defaults": { "unit": "reqps" }, "overrides": [] }
+    },
+    {
+      "id": 5, "type": "timeseries", "title": "Kafka Topic 生产速率（按 topic）",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 6 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        { "refId": "A", "expr": "sum by (topic) (rate(kafka_topic_partition_current_offset[5m]))", "legendFormat": "{{topic}}" }
+      ],
+      "fieldConfig": { "defaults": { "unit": "ops" }, "overrides": [] }
+    },
+    {
+      "id": 6, "type": "timeseries", "title": "Flink 记录吞吐（in/out per s）",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 6 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        { "refId": "A", "expr": "sum by (job_name) (rate(flink_taskmanager_job_task_numRecordsIn[5m]))", "legendFormat": "in {{job_name}}" },
+        { "refId": "B", "expr": "sum by (job_name) (rate(flink_taskmanager_job_task_numRecordsOut[5m]))", "legendFormat": "out {{job_name}}" }
+      ],
+      "fieldConfig": { "defaults": { "unit": "ops" }, "overrides": [] }
+    },
+    {
+      "id": 7, "type": "timeseries", "title": "链路组件存活（1=存活）",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 14 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        { "refId": "A", "expr": "up{job=\"kafka-exporter\"}", "legendFormat": "kafka 可达" },
+        { "refId": "B", "expr": "up{job=\"flink-jobmanager\"}", "legendFormat": "flink-jm" },
+        { "refId": "C", "expr": "up{job=\"spark-master\"}", "legendFormat": "spark-master" },
+        { "refId": "D", "expr": "up{job=\"doris-fe\"}", "legendFormat": "doris-fe" },
+        { "refId": "E", "expr": "up{job=\"doris-be\"}", "legendFormat": "doris-be" }
+      ],
+      "fieldConfig": { "defaults": { "unit": "short", "max": 1, "min": 0 }, "overrides": [] }
+    },
+    {
+      "id": 8, "type": "timeseries", "title": "数据工程域 ERROR 日志速率（Loki）",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 14 },
+      "datasource": { "type": "loki", "uid": "loki" },
+      "targets": [
+        { "refId": "A", "expr": "sum by (service) (rate({service=~\"flink-jobmanager|flink-taskmanager|flink-sql-gateway|spark-master|spark-worker|doris-fe|doris-be\"} |= \"ERROR\" [5m]))", "legendFormat": "{{service}}" }
+      ],
+      "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] }
+    }
+  ]
+}

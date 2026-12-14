@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- platform-ingestion：数据采集（Flink CDC 任务编排）与 Kafka 管理 -->
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+    <parent>
+        <groupId>com.idap</groupId>
+        <artifactId>idap-backend</artifactId>
+        <version>1.0.0</version>
+    </parent>
+
+    <artifactId>platform-ingestion</artifactId>
+    <name>platform-ingestion</name>
+    <description>数据采集：de_data_task CDC 任务管理（start/stop/status/logs）、Kafka Topic/消费组/积压/消息抽样</description>
+
+    <dependencies>
+        <dependency>
+            <groupId>com.idap</groupId>
+            <artifactId>platform-common</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.idap</groupId>
+            <artifactId>platform-auth</artifactId>
+        </dependency>
+        <!-- Kafka AdminClient / Consumer（topic CRUD、partition、group、lag、消息抽样） -->
+        <dependency>
+            <groupId>org.apache.kafka</groupId>
+            <artifactId>kafka-clients</artifactId>
+        </dependency>
+        <!-- CDC 源库连接校验 -->
+        <dependency>
+            <groupId>com.mysql</groupId>
+            <artifactId>mysql-connector-j</artifactId>
+        </dependency>
+        <!-- Flink REST（提交/停止 CDC 作业 jar） -->
+        <dependency>
+            <groupId>org.apache.httpcomponents</groupId>
+            <artifactId>httpclient</artifactId>
+        </dependency>
+    </dependencies>
+</project>

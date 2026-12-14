@@ -1,0 +1,154 @@
+# ============================================================
+# IDAP 数据质量规则定义（契约 §12.3）
+# 由 run_quality.py 读取执行；规则同时自动登记到 PG de_quality_rule，
+# 检查结果写入 de_quality_result（后端 /governance/rules、/governance/results 可查）。
+#
+# 字段说明：
+#   name      规则名（唯一，登记/结果关联键）
+#   table     目标表（engine=doris 为 库.表；engine=iceberg 为 命名空间.表，
+#             执行时自动加 iceberg. catalog 前缀）
+#   column    目标字段
+#   type      NOT_NULL / UNIQUE / GREATER_THAN / LESS_THAN / RANGE / REGEX / TIMELINESS
+#   value     规则参数：比较阈值 / [下限,上限] / 正则 / 时效容忍分钟数
+#   severity  ERROR（失败阻断，脚本 exit 2）/ WARN（记录告警，exit 0）
+#   engine    doris（mysql CLI 查 FE 9030）/ iceberg（spark-sql 查 JdbcCatalog）
+#   enabled   是否启用
+#
+# 判定口径：
+#   NOT_NULL     违规 = 字段 IS NULL
+#   UNIQUE       违规行数 = COUNT(*) - COUNT(DISTINCT 字段)
+#   GREATER_THAN 违规 = 非空且 <= value（空值由 NOT_NULL 规则负责）
+#   LESS_THAN    违规 = 非空且 >= value
+#   RANGE        违规 = 非空且超出 [lo, hi] 闭区间
+#   REGEX        违规 = 非空且不匹配正则（Doris NOT REGEXP / Spark NOT RLIKE）
+#   TIMELINESS   违规 = 时间字段晚于 当前时间 + value 分钟（容忍时钟偏差的未来时间）
+# ============================================================
+
+rules:
+  # ---------- Doris ADS 层（服务层数据质量） ----------
+  - name: order_id_not_null
+    table: ads.ads_order_detail
+    column: order_id
+    type: NOT_NULL
+    severity: ERROR
+    engine: doris
+    enabled: true
+    description: 订单ID不允许为空（契约 12.3 示例）
+
+  - name: amount_positive
+    table: ads.ads_order_detail
+    column: amount
+    type: GREATER_THAN
+    value: 0
+    severity: ERROR
+    engine: doris
+    enabled: true
+    description: 订单金额必须大于0（契约 12.3 示例）
+
+  - name: order_id_unique
+    table: ads.ads_order_detail
+    column: order_id
+    type: UNIQUE
+    severity: ERROR
+    engine: doris
+    enabled: true
+    description: 订单ID唯一（Unique Key 模型保障，此处兜底校验）
+
+  - name: status_range
+    table: ads.ads_order_detail
+    column: status
+    type: RANGE
+    value: [0, 5]
+    severity: WARN
+    engine: doris
+    enabled: true
+    description: 订单状态取值 0待支付..5已退款
+
+  - name: user_id_format
+    table: ads.ads_order_detail
+    column: user_id
+    type: REGEX
+    value: "^U[0-9]{3,}$"
+    severity: WARN
+    engine: doris
+    enabled: true
+    description: 用户ID格式 U+数字（示例业务约定）
+
+  - name: create_time_timeliness
+    table: ads.ads_order_detail
+    column: create_time
+    type: TIMELINESS
+    value: 60
+    severity: WARN
+    engine: doris
+    enabled: true
+    description: 下单时间不得晚于当前时间60分钟以上（容忍时钟偏差）
+
+  - name: amount_upper_bound
+    table: ads.ads_order_detail
+    column: amount
+    type: LESS_THAN
+    value: 1000000
+    severity: WARN
+    engine: doris
+    enabled: true
+    description: 单笔金额上限100万（异常大额告警）
+
+  # ---------- Iceberg DWD 层（湖内明细质量） ----------
+  - name: dwd_order_id_not_null
+    table: dwd.order_detail
+    column: order_id
+    type: NOT_NULL
+    severity: ERROR
+    engine: iceberg
+    enabled: true
+    description: DWD 订单ID不允许为空
+
+  - name: dwd_amount_positive
+    table: dwd.order_detail
+    column: amount
+    type: GREATER_THAN
+    value: 0
+    severity: ERROR
+    engine: iceberg
+    enabled: true
+    description: DWD 订单金额必须大于0
+
+  - name: dwd_order_id_unique
+    table: dwd.order_detail
+    column: order_id
+    type: UNIQUE
+    severity: WARN
+    engine: iceberg
+    enabled: true
+    description: DWD 主键 upsert 后 order_id 应唯一
+
+  - name: dwd_status_range
+    table: dwd.order_detail
+    column: status
+    type: RANGE
+    value: [0, 5]
+    severity: WARN
+    engine: iceberg
+    enabled: true
+    description: DWD 订单状态取值范围
+
+  - name: dwd_user_id_format
+    table: dwd.order_detail
+    column: user_id
+    type: REGEX
+    value: "^U[0-9]{3,}$"
+    severity: WARN
+    engine: iceberg
+    enabled: true
+    description: DWD 用户ID格式（Spark RLIKE 校验）
+
+  - name: dwd_create_time_timeliness
+    table: dwd.order_detail
+    column: create_time
+    type: TIMELINESS
+    value: 60
+    severity: WARN
+    engine: iceberg
+    enabled: true
+    description: DWD 下单时间未来容忍60分钟

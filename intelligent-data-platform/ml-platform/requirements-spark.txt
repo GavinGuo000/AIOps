@@ -1,0 +1,5 @@
+# 可选 Spark 依赖（契约 Spark 3.5.1，Scala 2.12）
+# Iceberg/Doris JDBC 运行时 jar 由 spark.jars.packages 按契约版本拉取：
+#   org.apache.iceberg:iceberg-spark-runtime-3.5_2.12:1.5.2
+#   com.mysql:mysql-connector-j:8.3.0
+pyspark==3.5.1

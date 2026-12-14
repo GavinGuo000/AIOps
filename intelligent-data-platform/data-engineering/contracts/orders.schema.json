@@ -1,0 +1,49 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "idap://contracts/orders.schema.json",
+  "title": "订单业务行契约（shop.orders）",
+  "description": "MySQL shop.orders 行结构，亦即 Debezium CDC 报文 payload.after/payload.before 的业务字段契约（字段规范见 代码生成.md 13.1）。时间字段兼容两种序列化：平台 JSON 用 ISO-8601 字符串；Debezium 默认将 DATETIME 序列化为 epoch 毫秒。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["order_id"],
+  "properties": {
+    "order_id": {
+      "type": "integer",
+      "description": "订单ID（主键）"
+    },
+    "user_id": {
+      "type": ["string", "null"],
+      "description": "用户ID（如 U001）"
+    },
+    "product_id": {
+      "type": ["integer", "null"],
+      "description": "商品ID"
+    },
+    "amount": {
+      "type": ["number", "null"],
+      "description": "订单金额（DECIMAL(18,2)，两位小数）"
+    },
+    "status": {
+      "type": ["integer", "null"],
+      "minimum": 0,
+      "maximum": 5,
+      "description": "订单状态：0待支付 1已支付 2已发货 3已完成 4已取消 5已退款"
+    },
+    "create_time": {
+      "description": "下单时间：ISO-8601 字符串或 epoch 毫秒（Debezium DATETIME 序列化）",
+      "oneOf": [
+        { "type": "string", "format": "date-time" },
+        { "type": "integer" },
+        { "type": "null" }
+      ]
+    },
+    "update_time": {
+      "description": "更新时间：ISO-8601 字符串或 epoch 毫秒",
+      "oneOf": [
+        { "type": "string", "format": "date-time" },
+        { "type": "integer" },
+        { "type": "null" }
+      ]
+    }
+  }
+}

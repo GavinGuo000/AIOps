@@ -1,0 +1,46 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "idap://contracts/dws-summary.schema.json",
+  "title": "DWS 分钟窗口销售汇总契约（Kafka dws.sales_summary）",
+  "description": "DwdToDwsJob 1分钟滚动窗口聚合结果（com.idap.streaming.model.SalesSummary）。窗口时间双格式兼容：DataStream 作业输出 epoch 毫秒（UTC）；flink-sql 变体输出 ISO-8601 字符串（见 streaming/flink-sql/README.md 偏差说明）。消费方须同时兼容两种格式。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["window_start", "window_end", "product_id", "user_id", "order_count", "total_amount", "avg_amount"],
+  "properties": {
+    "window_start": {
+      "description": "窗口起始（含）：epoch 毫秒（DataStream）或 ISO-8601 字符串（flink-sql）",
+      "oneOf": [
+        { "type": "integer" },
+        { "type": "string", "format": "date-time" }
+      ]
+    },
+    "window_end": {
+      "description": "窗口结束（不含）：epoch 毫秒（DataStream）或 ISO-8601 字符串（flink-sql）",
+      "oneOf": [
+        { "type": "integer" },
+        { "type": "string", "format": "date-time" }
+      ]
+    },
+    "product_id": {
+      "type": "integer",
+      "description": "商品ID（窗口 key）"
+    },
+    "user_id": {
+      "type": "string",
+      "description": "用户ID（窗口 key）"
+    },
+    "order_count": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "窗口内订单数（op=d 已过滤）"
+    },
+    "total_amount": {
+      "type": "number",
+      "description": "窗口内销售总额（两位小数）"
+    },
+    "avg_amount": {
+      "type": "number",
+      "description": "窗口内平均订单金额（两位小数）"
+    }
+  }
+}

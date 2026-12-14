@@ -1,0 +1,33 @@
+# ============================================================
+# compose.frontend.yml — React 管理门户（规范 11.5 / 契约 §12）
+# 服务：frontend（nginx:1.25-alpine，/api 反代 backend:8080，SPA fallback）
+# 启动（仓库根目录执行）：make frontend-up
+#   或 docker compose -p idap -f infrastructure/compose/compose.frontend.yml up -d
+# 端口（契约 §3）：宿主机 3000 → 容器 80
+# backend 未启动时 nginx 反代返回 502，不影响前端容器自身运行（可独立启动）。
+# ============================================================
+
+networks:
+  default:
+    name: idap-net
+    external: true
+
+services:
+  frontend:
+    build:
+      context: ../../frontend
+    image: idap/frontend:1.0.0
+    container_name: frontend
+    restart: unless-stopped
+    mem_limit: 256m
+    env_file: ../../.env
+    ports:
+      - "3000:80"
+    healthcheck:
+      # nginx.conf 内置 /health 端点（返回 200 ok）
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1/health | grep -q ok || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    networks: [default]

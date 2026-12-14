@@ -1,0 +1,54 @@
+# ============================================================
+# compose.backend.yml — Spring Boot 管理后端（规范 11.5 / 契约 §8/§12）
+# 服务：backend（platform-web-api 聚合启动，主类 com.idap.web.IdapApplication）
+# 启动（仓库根目录执行）：make backend-up
+#   或 docker compose -p idap -f infrastructure/compose/compose.backend.yml up -d
+#
+# 契约 §3：可独立启动——外部依赖（postgres/kafka/flink/doris/ml-api/ai-api）
+#   未就绪时后端重试/降级（dashboard 返回 connected:false），不会崩溃退出。
+#
+# 构建上下文说明：
+#   契约 §12：Dockerfile 位于 backend/Dockerfile（maven:3.9-eclipse-temurin-21 →
+#   eclipse-temurin:21-jre-jammy 多阶段，非 root 运行）。
+# ============================================================
+
+networks:
+  default:
+    name: idap-net
+    external: true
+
+# 与 compose.flink.yml / compose.spark.yml 同名卷（project=idap 前缀一致即共享）；
+# 本文件单独 up 时卷若不存在会先创建为空卷，backend 读不到 jar 只影响提交功能不阻塞启动
+volumes:
+  flink-jobs:
+  spark-jobs:
+
+services:
+  backend:
+    build:
+      context: ../../backend
+      dockerfile: Dockerfile
+    image: idap/backend:1.0.0
+    container_name: backend
+    restart: unless-stopped
+    mem_limit: 2g
+    env_file: ../../.env
+    environment:
+      # Spring profile 跟随 APP_ENV（dev/test/prod）
+      SPRING_PROFILES_ACTIVE: ${APP_ENV:-dev}
+      # 外部配置模板（infrastructure/configs/application-{env}.yml）可按需挂载追加
+      SPRING_CONFIG_ADDITIONAL_LOCATION: optional:file:/opt/idap/config/
+      JAVA_OPTS: "-XX:MaxRAMPercentage=70 -XX:+UseG1GC -Duser.timezone=Asia/Shanghai"
+    ports:
+      - "8080:8080"
+    volumes:
+      # 作业 jar 只读共享（契约 §8：backend 经 REST 上传 /jars/upload 提交 Flink/Spark 作业）
+      - flink-jobs:/opt/flink-jobs:ro
+      - spark-jobs:/opt/spark-jobs:ro
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://127.0.0.1:8080/actuator/health | grep -q '\"status\":\"UP\"' || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 90s
+    networks: [default]

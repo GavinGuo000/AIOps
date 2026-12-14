@@ -1,0 +1,71 @@
+# ============================================================
+# compose.kafka.yml — Kafka 消息层（契约 §2/§3 / 规范 11.2）
+# 服务：Apache Kafka 3.6.1 单节点 KRaft（无 ZooKeeper）
+# 启动（仓库根目录执行）：make kafka-up
+#   或 docker compose -p idap -f infrastructure/compose/compose.kafka.yml up -d
+#
+# 双监听说明（契约 §3）：
+#   - PLAINTEXT://kafka:9092   容器间访问（服务名 kafka，idap-net 内解析）
+#   - EXTERNAL://localhost:29092 宿主机访问（开发工具/E2E 使用）
+#   两个 listener 名称不同、各自 advertised 地址不同：
+#   容器内客户端收到 kafka:9092，宿主机客户端收到 localhost:29092，
+#   因此宿主机映射只需暴露 EXTERNAL 端口 29092（9092 不映射也可容器间互通）。
+# ============================================================
+
+networks:
+  default:
+    name: idap-net
+    external: true
+
+volumes:
+  kafka-data:
+
+services:
+  kafka:
+    image: apache/kafka:3.6.1
+    container_name: kafka
+    restart: unless-stopped
+    mem_limit: 1536m
+    # 注意：本服务有意不使用 env_file: ../../.env——
+    # apache/kafka 镜像 entrypoint 会把所有 KAFKA_* 环境变量转换进 server.properties，
+    # .env 中的 KAFKA_BOOTSTRAP_SERVERS / KAFKA_EXTERNAL_LISTENERS 是客户端配置，
+    # 注入 broker 会产生未知配置项；故此处仅显式声明服务端配置。
+    environment:
+      # ---- KRaft 单节点：broker + controller 同进程 ----
+      KAFKA_NODE_ID: "1"
+      KAFKA_PROCESS_ROLES: "broker,controller"
+      KAFKA_CONTROLLER_QUORUM_VOTERS: "1@kafka:9093"
+      KAFKA_CONTROLLER_LISTENER_NAMES: "CONTROLLER"
+      CLUSTER_ID: "5L6g3nShT-eMCtK--X86sw"
+      # ---- 监听器：PLAINTEXT(容器间 9092) + EXTERNAL(宿主机 29092) + CONTROLLER(9093) ----
+      KAFKA_LISTENERS: "PLAINTEXT://0.0.0.0:9092,EXTERNAL://0.0.0.0:29092,CONTROLLER://0.0.0.0:9093"
+      # advertised：容器间用服务名 kafka:9092；宿主机用 localhost:29092
+      KAFKA_ADVERTISED_LISTENERS: "PLAINTEXT://kafka:9092,EXTERNAL://localhost:29092"
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: "PLAINTEXT:PLAINTEXT,EXTERNAL:PLAINTEXT,CONTROLLER:CONTROLLER"
+      KAFKA_INTER_BROKER_LISTENER_NAME: "PLAINTEXT"
+      # ---- 单节点副本数只能为 1 ----
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: "1"
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: "1"
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: "1"
+      KAFKA_DEFAULT_REPLICATION_FACTOR: "1"
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: "0"
+      # 平台初始化脚本会显式建 topic；开启自动创建便于开发调试
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
+      KAFKA_NUM_PARTITIONS: "3"
+      KAFKA_LOG_DIRS: "/var/lib/kafka/data"
+      # CDC exactly-once 事务依赖 transaction state topic，允许事务写入
+      KAFKA_TRANSACTION_MAX_TIMEOUT_MS: "900000"
+      KAFKA_LOG_RETENTION_HOURS: "168"
+      # 原生 JMX Prometheus 端点（Kafka 3.6 发行包自带 exporter，Prometheus 抓取 kafka:9999）
+      EXTRA_ARGS: "-javaagent:/opt/kafka/jmx_prometheus_javaagent-0.19.0.jar=9999:/opt/kafka/jmx-exporter-config.yaml"
+    ports:
+      - "29092:29092"
+    volumes:
+      - kafka-data:/var/lib/kafka/data
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 >/dev/null 2>&1 || exit 1"]
+      interval: 15s
+      timeout: 10s
+      retries: 8
+      start_period: 30s
+    networks: [default]

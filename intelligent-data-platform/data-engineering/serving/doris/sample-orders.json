@@ -1,0 +1,32 @@
+[
+  {
+    "order_id": 1001,
+    "user_id": "U001",
+    "product_id": 2001,
+    "amount": 200.00,
+    "status": 1,
+    "create_time": "2026-12-14 10:00:00",
+    "update_time": "2026-12-14 10:00:00",
+    "etl_time": "2026-12-14 10:05:00"
+  },
+  {
+    "order_id": 1002,
+    "user_id": "U002",
+    "product_id": 2002,
+    "amount": 350.00,
+    "status": 1,
+    "create_time": "2026-12-14 10:10:00",
+    "update_time": "2026-12-14 10:10:00",
+    "etl_time": "2026-12-14 10:05:00"
+  },
+  {
+    "order_id": 1003,
+    "user_id": "U003",
+    "product_id": 2001,
+    "amount": 150.00,
+    "status": 1,
+    "create_time": "2026-12-14 10:20:00",
+    "update_time": "2026-12-14 10:20:00",
+    "etl_time": "2026-12-14 10:05:00"
+  }
+]

@@ -1,0 +1,73 @@
+{
+  "uid": "idap-ai",
+  "title": "IDAP - AI 调用",
+  "tags": ["idap", "ai"],
+  "timezone": "Asia/Shanghai",
+  "schemaVersion": 39,
+  "editable": true,
+  "graphTooltip": 1,
+  "refresh": "30s",
+  "time": { "from": "now-1h", "to": "now" },
+  "annotations": { "list": [] },
+  "templating": { "list": [] },
+  "panels": [
+    {
+      "id": 1, "type": "timeseries", "title": "ai-api QPS（按路由）",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        { "refId": "A", "expr": "sum by (path) (rate(ai_api_requests_total[5m]))", "legendFormat": "{{path}}" }
+      ],
+      "fieldConfig": { "defaults": { "unit": "reqps" }, "overrides": [] }
+    },
+    {
+      "id": 2, "type": "timeseries", "title": "ai-api P95 耗时（LLM 调用敏感）",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        { "refId": "A", "expr": "1000 * histogram_quantile(0.95, sum by (le, path) (rate(ai_api_request_duration_seconds_bucket[5m])))", "legendFormat": "P95 {{path}}" }
+      ],
+      "fieldConfig": { "defaults": { "unit": "ms" }, "overrides": [] }
+    },
+    {
+      "id": 3, "type": "timeseries", "title": "错误率（4xx/5xx）",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        { "refId": "A", "expr": "sum by (status) (rate(ai_api_requests_total{status=~\"5..\"}[5m]))", "legendFormat": "5xx {{status}}" },
+        { "refId": "B", "expr": "sum by (status) (rate(ai_api_requests_total{status=~\"4..\"}[5m]))", "legendFormat": "4xx {{status}}" }
+      ],
+      "fieldConfig": { "defaults": { "unit": "reqps" }, "overrides": [] }
+    },
+    {
+      "id": 4, "type": "timeseries", "title": "RAG / 智能问数 调用量（1 小时）",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        { "refId": "A", "expr": "increase(ai_api_requests_total{path=~\".*rag.*\"}[1h])", "legendFormat": "RAG" },
+        { "refId": "B", "expr": "increase(ai_api_requests_total{path=~\".*ask-data.*\"}[1h])", "legendFormat": "AskData" },
+        { "refId": "C", "expr": "increase(ai_api_requests_total{path=~\".*agents.*\"}[1h])", "legendFormat": "Agents" }
+      ],
+      "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] }
+    },
+    {
+      "id": 5, "type": "timeseries", "title": "ai-api 存活 / 内存",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 16 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        { "refId": "A", "expr": "up{job=\"ai-api\"}", "legendFormat": "up" },
+        { "refId": "B", "expr": "process_resident_memory_bytes{job=\"ai-api\"}", "legendFormat": "RSS" }
+      ],
+      "fieldConfig": { "defaults": { "unit": "bytes" }, "overrides": [] }
+    },
+    {
+      "id": 6, "type": "timeseries", "title": "AI 错误日志速率（Loki）",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 16 },
+      "datasource": { "type": "loki", "uid": "loki" },
+      "targets": [
+        { "refId": "A", "expr": "sum by (level) (rate({service=\"ai-api\"} |~ \"ERROR|Traceback\" [5m]))", "legendFormat": "{{level}}" }
+      ],
+      "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] }
+    }
+  ]
+}

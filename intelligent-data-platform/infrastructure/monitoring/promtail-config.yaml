@@ -1,0 +1,49 @@
+# ============================================================
+# Promtail 2.9.6 配置（契约 §12：Loki+Promtail 收集容器日志）
+# 挂载：../monitoring/promtail-config.yaml → /etc/promtail/config.yml:ro
+# 依赖 compose.monitoring.yml 挂载：
+#   /var/run/docker.sock（服务发现）、/var/lib/docker/containers（JSON 日志文件）
+# 平台容器统一 idap-net 网络，此处按容器标签过滤 idap project 的容器
+# ============================================================
+server:
+  http_listen_port: 9080
+  grpc_listen_port: 0
+  log_level: warn
+
+positions:
+  filename: /tmp/positions.yaml
+
+clients:
+  - url: http://loki:3100/loki/api/v1/push
+
+scrape_configs:
+  # ---------- Docker 服务发现：采集 idap project 全部容器日志 ----------
+  - job_name: docker-containers
+    docker_sd_configs:
+      - host: unix:///var/run/docker.sock
+        refresh_interval: 10s
+        filters:
+          - name: label
+            values: ["com.docker.compose.project=idap"]
+    relabel_configs:
+      - source_labels: ["__meta_docker_container_name"]
+        regex: "/(.*)"
+        target_label: container
+      - source_labels: ["__meta_docker_container_label_com_docker_compose_service"]
+        target_label: service
+      - source_labels: ["__meta_docker_container_log_stream"]
+        target_label: stream
+    pipeline_stages:
+      # Java(logback)/Python(logging) 常见时间戳解析，失败则用采集时间
+      - regex:
+          expression: "^(?P<ts>\\d{4}-\\d{2}-\\d{2}[T ]\\d{2}:\\d{2}:\\d{2})"
+      - timestamp:
+          source: ts
+          formats:
+            - "2006-01-02T15:04:05"
+            - "2006-01-02 15:04:05"
+      # 抽取日志级别便于 LogQL 过滤
+      - regex:
+          expression: "(?P<level>ERROR|WARN|INFO|DEBUG)"
+      - labels:
+          level:

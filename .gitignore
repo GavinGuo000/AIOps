@@ -1,0 +1,53 @@
+# IDE / 工具
+.metals/
+.bloop/
+.bsp/
+.idea/
+.vscode/
+*.iml
+
+# 环境与密钥（真实密钥只通过安全配置注入）
+.env
+.env.local
+.env.*.local
+*.pem
+*.key
+
+# Node / 前端
+node_modules/
+dist/
+coverage/
+htmlcov/
+.npm/
+*.tsbuildinfo
+
+# Java / Maven / Gradle
+target/
+*.jar
+*.class
+build/
+.gradle/
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# 运行时数据（容器卷/作业产物，不入库）
+mlruns/
+spark-warehouse/
+checkpoints/
+savepoints/
+logs/
+*.log
+uploads/
+infrastructure/storage/data/
+
+# 系统
+.DS_Store
+Thumbs.db

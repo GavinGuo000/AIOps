@@ -1,0 +1,74 @@
+# ============================================================
+# IDAP Spring Boot 外部配置模板 — prod（规范第十章）
+# 用法：挂载到容器 /opt/idap/config/application.yml 并设 SPRING_PROFILES_ACTIVE=prod
+# 生产要求：密钥一律经环境变量注入（契约 §4，禁止出现真实值）；
+#   关闭 Swagger；连接池与超时收紧；日志 INFO/WARN 落文件供 Loki 采集
+# ============================================================
+server:
+  tomcat:
+    max-threads: 200
+    connection-timeout: 20s
+
+spring:
+  datasource:
+    # 生产库地址/账号/密码必须由环境注入（.env 或 Secret 管理），此处仅占位说明
+    url: jdbc:postgresql://${POSTGRES_HOST}:${POSTGRES_PORT:5432}/${POSTGRES_DB:idap}
+    username: ${POSTGRES_USER}
+    password: ${POSTGRES_PASSWORD}
+    hikari:
+      minimum-idle: 5
+      maximum-pool-size: 50
+      connection-timeout: 5000
+      max-lifetime: 1800000
+  data:
+    redis:
+      host: ${REDIS_HOST}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD}
+      timeout: 3000ms
+
+logging:
+  level:
+    root: WARN
+    com.idap: INFO
+    org.springframework: WARN
+  file:
+    name: /app/logs/idap-backend.log
+  logback:
+    rollingpolicy:
+      max-file-size: 100MB
+      max-history: 30
+
+idap:
+  jwt:
+    # 生产必须注入强随机密钥（≥32 字节），禁止使用默认值
+    secret: ${JWT_SECRET}
+    expire-minutes: ${JWT_EXPIRE_MINUTES:120}
+  auth:
+    login-max-fail-count: ${LOGIN_MAX_FAIL_COUNT:5}
+    login-lock-minutes: ${LOGIN_LOCK_MINUTES:15}
+  integration:
+    ml-api-base-url: ${ML_API_BASE_URL}
+    ai-api-base-url: ${AI_API_BASE_URL}
+    model-serving-base-url: ${MODEL_SERVING_BASE_URL}
+    kafka-bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS}
+    flink-rest-url: ${FLINK_REST_URL:http://flink-jobmanager:8081}
+    spark-master-rest-url: ${SPARK_MASTER_REST_URL:http://spark-master:6066}
+    doris-fe-http-url: ${DORIS_FE_HTTP_URL:http://doris-fe:8030}
+    mlflow-tracking-uri: ${MLFLOW_TRACKING_URI}
+
+management:
+  endpoint:
+    health:
+      show-details: when-authorized   # 生产仅授权用户可见细节
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
+
+# 生产关闭在线文档
+springdoc:
+  swagger-ui:
+    enabled: false
+  api-docs:
+    enabled: false

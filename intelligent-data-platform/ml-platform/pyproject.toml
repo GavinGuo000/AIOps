@@ -1,0 +1,58 @@
+# IDAP ml-platform 打包配置
+# 目录名含连字符（algorithms/spark-ml），通过 package-dir 映射为合法包名：
+#   ml_platform.algorithms.spark_ml -> algorithms/spark-ml
+# 安装：pip install ./ml-platform（服务镜像内执行，开发机禁止安装）
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "idap-ml-platform"
+version = "1.0.0"
+description = "IDAP MLOps 域算法库：数据集/特征工程/算法中心/训练/评估/MLflow/推理/监控"
+requires-python = ">=3.11"
+dependencies = [
+    "pandas==2.2.1",
+    "numpy==1.26.4",
+    "scikit-learn==1.4.1.post1",
+    "xgboost==2.0.3",
+    "torch==2.2.1",
+    "mlflow==2.11.3",
+    "boto3==1.34.69",
+    "httpx==0.27.0",
+    "joblib==1.3.2",
+    "pyarrow==15.0.2",
+]
+
+[project.optional-dependencies]
+# Spark MLlib 示例与 Iceberg/Doris JDBC 加载需要 PySpark（契约 Spark 3.5.1）
+spark = ["pyspark==3.5.1"]
+dev = ["pytest==8.1.1"]
+
+[tool.setuptools]
+# 显式声明包列表（spark-ml 目录名非法，必须显式映射）
+packages = [
+    "ml_platform",
+    "ml_platform.datasets",
+    "ml_platform.features",
+    "ml_platform.algorithms",
+    "ml_platform.algorithms.sklearn",
+    "ml_platform.algorithms.xgboost",
+    "ml_platform.algorithms.pytorch",
+    "ml_platform.algorithms.spark_ml",
+    "ml_platform.training",
+    "ml_platform.evaluation",
+    "ml_platform.experiments",
+    "ml_platform.registry",
+    "ml_platform.inference",
+    "ml_platform.monitoring",
+    "ml_platform.examples",
+]
+
+[tool.setuptools.package-dir]
+"ml_platform" = "."
+"ml_platform.algorithms.spark_ml" = "algorithms/spark-ml"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"

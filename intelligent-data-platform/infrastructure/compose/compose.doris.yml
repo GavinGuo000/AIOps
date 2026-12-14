@@ -1,0 +1,103 @@
+# ============================================================
+# compose.doris.yml — Doris 分析型服务层（契约 §2/§3/§7 / 规范 11.2）
+# 服务：doris-fe / doris-be / doris-init（一次性初始化容器）
+# 启动（仓库根目录执行）：make doris-up
+#   或 docker compose -p idap -f infrastructure/compose/compose.doris.yml up -d
+#
+# FE/BE 就绪后初始化说明：
+#   1. selectdb 镜像 entrypoint 通过 FE_SERVERS/BE_ADDR 环境变量完成
+#      BE 向 FE 的注册（等价手工 ALTER SYSTEM ADD BACKEND）；
+#   2. doris-init 容器等待 FE 9030 可连、SHOW BACKENDS 出现 Alive=true 后，
+#      幂等执行 sql/doris/01_ads.sql（已建表则跳过，CREATE USER 冲突容错）；
+#      脚本见 infrastructure/docker/doris-init/init-doris.sh。
+#   手工方式（备用）：
+#      mysql -h 127.0.0.1 -P 9030 -uroot < sql/doris/01_ads.sql
+#
+# 端口（契约 §3）：FE 8030(HTTP/Stream Load 入口)/9030(MySQL 协议)；
+#   BE 8040(heartbeat/http，宿主机映射)/9050(heartbeat 服务)、9060(be_port 服务)。
+# ============================================================
+
+networks:
+  default:
+    name: idap-net
+    external: true
+
+volumes:
+  doris-fe-meta:
+  doris-fe-log:
+  doris-be-storage:
+  doris-be-log:
+
+services:
+  # ---------- FE（Frontend：元数据 + 查询协调 + HTTP 8030） ----------
+  doris-fe:
+    image: selectdb/doris.fe-ubuntu:2.1.3
+    container_name: doris-fe
+    restart: unless-stopped
+    mem_limit: 4g
+    env_file: ../../.env
+    hostname: doris-fe
+    environment:
+      FE_SERVERS: "doris-fe:9010"
+    ports:
+      - "8030:8030"
+      - "9030:9030"
+    volumes:
+      - doris-fe-meta:/opt/apache-doris/fe/doris-meta
+      - doris-fe-log:/opt/apache-doris/fe/log
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:8030/api/health 2>/dev/null | grep -q OK || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 20
+      start_period: 60s
+    networks: [default]
+
+  # ---------- BE（Backend：存储 + 计算，Stream Load 307 重定向目标） ----------
+  doris-be:
+    image: selectdb/doris.be-ubuntu:2.1.3
+    container_name: doris-be
+    restart: unless-stopped
+    mem_limit: 4g
+    env_file: ../../.env
+    hostname: doris-be
+    environment:
+      FE_SERVERS: "doris-fe:9010"
+      BE_ADDR: "doris-be:9050"
+    ports:
+      - "8040:8040"
+    volumes:
+      - doris-be-storage:/opt/apache-doris/be/storage
+      - doris-be-log:/opt/apache-doris/be/log
+    depends_on:
+      doris-fe:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:8040/api/health 2>/dev/null | grep -q OK || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 20
+      start_period: 60s
+    networks: [default]
+
+  # ---------- 初始化（一次性容器：等待 FE/BE 就绪 → 建 ads 库表 + 只读账号） ----------
+  doris-init:
+    build:
+      context: ../../infrastructure/docker/doris-init
+    image: idap/doris-init:1.0.0
+    container_name: doris-init
+    restart: "no"
+    mem_limit: 128m
+    depends_on:
+      doris-fe:
+        condition: service_healthy
+      doris-be:
+        condition: service_healthy
+    environment:
+      DORIS_FE_HOST: doris-fe
+      DORIS_QUERY_PORT: "9030"
+      DORIS_USER: ${DORIS_USER:-root}
+      DORIS_PASSWORD: ${DORIS_PASSWORD:-}
+    volumes:
+      - ../../sql/doris:/sql/doris:ro
+    networks: [default]

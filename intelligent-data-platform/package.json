@@ -1,0 +1,19 @@
+{
+  "name": "intelligent-data-platform",
+  "version": "1.0.0",
+  "private": true,
+  "description": "IDAP - 企业级智能数据平台 Monorepo（数据工程 + 机器学习 + 人工智能）",
+  "workspaces": [
+    "frontend"
+  ],
+  "scripts": {
+    "dev": "npm --workspace frontend run dev",
+    "build": "npm --workspace frontend run build",
+    "preview": "npm --workspace frontend run preview",
+    "test": "npm --workspace frontend run test",
+    "lint": "npm --workspace frontend run lint"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

@@ -1,0 +1,74 @@
+{
+  "uid": "idap-doris",
+  "title": "IDAP - Doris 查询",
+  "tags": ["idap", "doris"],
+  "timezone": "Asia/Shanghai",
+  "schemaVersion": 39,
+  "editable": true,
+  "graphTooltip": 1,
+  "refresh": "30s",
+  "time": { "from": "now-1h", "to": "now" },
+  "annotations": { "list": [] },
+  "templating": { "list": [] },
+  "panels": [
+    {
+      "id": 1, "type": "timeseries", "title": "FE/BE 存活（1=存活）",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        { "refId": "A", "expr": "up{job=\"doris-fe\"}", "legendFormat": "doris-fe" },
+        { "refId": "B", "expr": "up{job=\"doris-be\"}", "legendFormat": "doris-be" }
+      ],
+      "fieldConfig": { "defaults": { "unit": "short", "max": 1, "min": 0 }, "overrides": [] }
+    },
+    {
+      "id": 2, "type": "timeseries", "title": "FE 查询 QPS / 导入 RPS",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        { "refId": "A", "expr": "sum(doris_fe_qps)", "legendFormat": "QPS" },
+        { "refId": "B", "expr": "sum(doris_fe_rps)", "legendFormat": "RPS(Stream Load)" }
+      ],
+      "fieldConfig": { "defaults": { "unit": "reqps" }, "overrides": [] }
+    },
+    {
+      "id": 3, "type": "timeseries", "title": "FE 查询延迟 P95 / P99",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        { "refId": "A", "expr": "max(doris_fe_query_latency_ms{quantile=\"0.95\"})", "legendFormat": "P95" },
+        { "refId": "B", "expr": "max(doris_fe_query_latency_ms{quantile=\"0.99\"})", "legendFormat": "P99" }
+      ],
+      "fieldConfig": { "defaults": { "unit": "ms" }, "overrides": [] }
+    },
+    {
+      "id": 4, "type": "timeseries", "title": "FE 连接数 / 查询错误",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        { "refId": "A", "expr": "sum(doris_fe_connection_total)", "legendFormat": "连接数" },
+        { "refId": "B", "expr": "sum by (type) (rate(doris_fe_request_total{type=~\"query|fallback\"}[5m]))", "legendFormat": "{{type}}/s" }
+      ],
+      "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] }
+    },
+    {
+      "id": 5, "type": "timeseries", "title": "BE Compaction 压力 / 进程内存",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 16 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        { "refId": "A", "expr": "max(doris_be_max_tablet_compaction_score)", "legendFormat": "最大 compaction score" },
+        { "refId": "B", "expr": "sum(doris_be_jemalloc_allocated_bytes)", "legendFormat": "jemalloc 已分配" }
+      ],
+      "fieldConfig": { "defaults": { "unit": "bytes" }, "overrides": [] }
+    },
+    {
+      "id": 6, "type": "timeseries", "title": "Doris 错误日志速率（Loki）",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 16 },
+      "datasource": { "type": "loki", "uid": "loki" },
+      "targets": [
+        { "refId": "A", "expr": "sum by (service) (rate({service=~\"doris-fe|doris-be\"} |~ \"\\[ERROR\\]|ERROR\" [5m]))", "legendFormat": "{{service}}" }
+      ],
+      "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] }
+    }
+  ]
+}
